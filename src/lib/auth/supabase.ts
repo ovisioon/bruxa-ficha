@@ -1,61 +1,113 @@
 /**
- * Implementação Supabase de `AuthProvider`.
- * Para adotar Firebase no futuro, crie `firebase.ts` com a mesma interface.
+ * Implementação Supabase de `AuthService` (nome de usuário + senha).
+ *
+ * O e-mail exigido pelo Supabase é gerado internamente a partir do username
+ * (ver `usuario.ts`) e nunca sai deste módulo. Para adotar Firebase Auth no
+ * futuro, crie `firebase.ts` implementando a mesma interface.
  */
 
-import type { Session as SupabaseSession } from "@supabase/supabase-js";
+import type { AuthError, Session as SupabaseSession } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { createClient } from "@/lib/supabase/client";
 
-import type { AuthProvider, Session } from "./types";
+import type { AuthService, Session } from "./types";
+import { emailInterno, usernameDoEmailInterno } from "./usuario";
 
-function toSession(supabaseSession: SupabaseSession | null): Session | null {
-  if (!supabaseSession?.user) return null;
-  return {
-    userId: supabaseSession.user.id,
-    email: supabaseSession.user.email ?? null,
-  };
+/** Erros comuns do provedor traduzidos para a linguagem do jogador. */
+const MENSAGENS_DE_ERRO: Record<string, string> = {
+  invalid_credentials: "Nome de usuário ou senha incorretos.",
+  invalid_login_credentials: "Nome de usuário ou senha incorretos.",
+  user_already_exists: "Este nome de usuário já está em uso.",
+  email_not_confirmed:
+    "Cadastro aguardando confirmação de e-mail. Desative 'Confirm email' no painel Supabase (Authentication → Sign In / Providers) para usar só nome de usuário.",
+  weak_password: "A senha deve ter pelo menos 6 caracteres.",
+  over_request_rate_limit: "Muitas tentativas seguidas. Aguarde um momento.",
+  user_banned: "Esta conta está suspensa.",
+};
+
+function traduzirErro(erro: AuthError): Error {
+  return new Error(MENSAGENS_DE_ERRO[erro.code ?? ""] ?? erro.message);
 }
 
-export function createSupabaseAuthProvider(): AuthProvider {
-  const supabase = createClient();
+function toSession(
+  supabaseSession: SupabaseSession | null,
+): Session | null {
+  const user = supabaseSession?.user;
+  if (!user) return null;
+
+  // Fonte preferencial: metadado gravado no cadastro; fallback: e-mail sintético.
+  const username =
+    typeof user.user_metadata?.username === "string" &&
+    user.user_metadata.username.length > 0
+      ? user.user_metadata.username
+      : usernameDoEmailInterno(user.email);
+
+  if (!username) return null;
+  return { userId: user.id, username };
+}
+
+function configurado(): boolean {
+  return Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL &&
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+  );
+}
+
+export function createSupabaseAuthService(): AuthService {
+  // Cliente criado sob demanda: o app renderiza (inclusive na pré-renderização
+  // do build) mesmo sem .env.local — a configuração só é exigida ao usar auth.
+  let cliente: SupabaseClient | null = null;
+
+  function client(): SupabaseClient {
+    cliente ??= createClient();
+    return cliente;
+  }
 
   return {
-    async signIn(email, password) {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email,
+    async signIn(username, password) {
+      const { data, error } = await client().auth.signInWithPassword({
+        email: emailInterno(username),
         password,
       });
-      if (error) throw error;
+      if (error) throw traduzirErro(error);
 
       const session = toSession(data.session);
-      if (!session) throw new Error("Sessão não retornada após entrar.");
+      if (!session) throw new Error("Não foi possível iniciar a sessão.");
       return session;
     },
 
-    async signUp(email, password) {
-      const { data, error } = await supabase.auth.signUp({ email, password });
-      if (error) throw error;
+    async signUp(username, password) {
+      const { data, error } = await client().auth.signUp({
+        email: emailInterno(username),
+        password,
+        options: { data: { username } },
+      });
+      if (error) throw traduzirErro(error);
 
       const session = toSession(data.session);
       if (!session) {
-        throw new Error("Confirme o e-mail para concluir o cadastro.");
+        throw new Error(
+          "Cadastro criado, mas o projeto exige confirmação de e-mail. Desative 'Confirm email' no painel Supabase (Authentication → Sign In / Providers).",
+        );
       }
       return session;
     },
 
     async signOut() {
-      const { error } = await supabase.auth.signOut();
+      const { error } = await client().auth.signOut();
       if (error) throw error;
     },
 
     async getSession() {
-      const { data } = await supabase.auth.getSession();
+      if (!configurado()) return null;
+      const { data } = await client().auth.getSession();
       return toSession(data.session);
     },
 
     onSessionChange(callback) {
-      const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!configurado()) return () => {};
+      const { data } = client().auth.onAuthStateChange((_event, session) => {
         callback(toSession(session));
       });
       return () => data.subscription.unsubscribe();

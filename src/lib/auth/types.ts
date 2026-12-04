@@ -1,22 +1,23 @@
 /**
- * Abstração do provedor de autenticação.
+ * Abstração do serviço de autenticação.
  *
- * A aplicação depende desta interface — nunca de `@supabase/*` diretamente.
- * Assim, integrar/adoaptar Firebase no futuro significa criar
- * `lib/auth/firebase.ts` implementando a mesma interface, sem tocar na UI.
+ * A identidade do jogador é SEMPRE nome de usuário + senha — e-mail é um
+ * detalhe interno do provedor (ver `usuario.ts`). A aplicação depende desta
+ * interface, nunca de `@supabase/*` diretamente: integrar Firebase Auth no
+ * futuro significa criar `lib/auth/firebase.ts` com a mesma interface.
  */
 
 export type Session = {
   userId: string;
-  email: string | null;
+  username: string;
 };
 
-export interface AuthProvider {
-  /** Entrar com e-mail/senha (fluxo inicial da etapa de autenticação). */
-  signIn(email: string, password: string): Promise<Session>;
+export interface AuthService {
+  /** Entrar com nome de usuário e senha. */
+  signIn(username: string, password: string): Promise<Session>;
 
-  /** Criar conta com e-mail/senha. */
-  signUp(email: string, password: string): Promise<Session>;
+  /** Criar conta com nome de usuário e senha. */
+  signUp(username: string, password: string): Promise<Session>;
 
   signOut(): Promise<void>;
 
