@@ -24,6 +24,8 @@ const MENSAGENS_DE_ERRO: Record<string, string> = {
   weak_password: "A senha deve ter pelo menos 6 caracteres.",
   over_request_rate_limit: "Muitas tentativas seguidas. Aguarde um momento.",
   user_banned: "Esta conta está suspensa.",
+  email_address_invalid: "Este nome de usuário não pode ser cadastrado. Verifique o nome e tente novamente.",
+  over_email_send_rate_limit: "Muitos cadastros seguidos. Aguarde alguns minutos e tente de novo.",
 };
 
 function traduzirErro(erro: AuthError): Error {

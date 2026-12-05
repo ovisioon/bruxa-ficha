@@ -1,15 +1,34 @@
 "use client";
 
-import Link from "next/link";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 
 import { useAuth } from "@/lib/auth/react";
 
 /**
- * Placeholder da etapa 2 — prova que o circuito de autenticação funciona.
- * A home real (landing + lista de fichas) entra nas próximas etapas.
+ * Home da aplicação.
+ *
+ * - Se o usuário já estiver logado → redireciona para /fichas.
+ * - Se não estiver → redireciona para /login.
+ *
+ * Mantém-se leve: só existe para entregar a navegação correta.
  */
 export default function Home() {
-  const { sessao, carregando, sair } = useAuth();
+  const { sessao, carregando } = useAuth();
+  const router = useRouter();
+  const [pronto, setPronto] = useState(false);
+
+  useEffect(() => {
+    if (carregando) return;
+    if (!pronto) {
+      setPronto(true);
+      if (sessao) {
+        router.replace("/fichas");
+      } else {
+        router.replace("/login");
+      }
+    }
+  }, [carregando, sessao, pronto, router]);
 
   return (
     <main className="flex min-h-screen flex-1 flex-col items-center justify-center px-4 text-center">
@@ -17,36 +36,8 @@ export default function Home() {
         Ficha Bruxaria
       </h1>
       <p className="mt-2 text-sm text-muted">
-        Next.js 16 + Supabase · base e acesso prontos
+        Next.js 16 + Supabase · carregando acesso…
       </p>
-
-      <div className="mt-8 text-sm">
-        {carregando ? (
-          <p className="text-muted">Acendendo as velas…</p>
-        ) : sessao ? (
-          <>
-            <p>
-              Bem-vindo,{" "}
-              <span className="font-medium text-musgo-claro">
-                @{sessao.username}
-              </span>
-            </p>
-            <button
-              onClick={() => void sair()}
-              className="mt-4 rounded border border-borda px-4 py-2 text-muted transition-colors hover:border-sangue hover:text-sangue"
-            >
-              Sair
-            </button>
-          </>
-        ) : (
-          <Link
-            href="/login"
-            className="inline-block rounded bg-musgo px-4 py-2 font-medium text-pergaminho transition-colors hover:bg-musgo-claro hover:text-background"
-          >
-            Entrar / Criar conta
-          </Link>
-        )}
-      </div>
     </main>
   );
 }

@@ -34,7 +34,7 @@ describe("validação de nome de usuário", () => {
 describe("e-mail sintético interno", () => {
   it("faz ida e volta username → e-mail → username", () => {
     const email = emailInterno("corvo");
-    expect(email).toBe(`corvo@${DOMINIO_INTERNO}`);
+    expect(email).toBe(`corvo@ficha-bruxaria.com`);
     expect(usernameDoEmailInterno(email)).toBe("corvo");
   });
 
