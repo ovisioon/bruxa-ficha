@@ -32,13 +32,17 @@ type FichasContexto = {
   fichas: Ficha[];
   /** `true` até a primeira listagem terminar. */
   carregando: boolean;
-  /** `true` durante criação/remoção. */
+  /** `true` durante criação/remoção/salvamento. */
   salvando: boolean;
   erro: string | null;
   /** Recarrega a lista do banco. */
   carregar: () => Promise<void>;
   /** Cria uma nova ficha para o usuário logado. */
   criar(input: CriarFichaInput): Promise<Ficha | null>;
+  /** Carrega uma ficha específica para edição. */
+  obter(fichaId: string): Promise<Ficha | null>;
+  /** Salva alterações na ficha (nome, classe, atributos, status). */
+  salvar(ficha: Ficha): Promise<void>;
   /** Remove uma ficha do usuário logado. */
   remover(fichaId: string): Promise<void>;
   /** Limpa mensagem de erro. */
@@ -134,6 +138,53 @@ export function FichasProvider({ children }: { children: ReactNode }) {
     [usuarioId, repositorio],
   );
 
+  const obter = useCallback(
+    async (fichaId: string) => {
+      if (!usuarioId) {
+        setErro("Usuário não autenticado.");
+        return null;
+      }
+      setSalvando(true);
+      setErro(null);
+      try {
+        return await repositorio.obter(usuarioId, fichaId);
+      } catch (e) {
+        setErro(
+          e instanceof Error ? e.message : "Não foi possível abrir a ficha.",
+        );
+        return null;
+      } finally {
+        setSalvando(false);
+      }
+    },
+    [usuarioId, repositorio],
+  );
+
+  const salvar = useCallback(
+    async (ficha: Ficha) => {
+      if (!usuarioId) {
+        setErro("Usuário não autenticado.");
+        return;
+      }
+      setSalvando(true);
+      setErro(null);
+      try {
+        await repositorio.salvar(ficha);
+        // Atualiza a lista local com a ficha salva
+        setFichas((atual) =>
+          atual.map((f) => (f.id === ficha.id ? { ...ficha } : f)),
+        );
+      } catch (e) {
+        setErro(
+          e instanceof Error ? e.message : "Não foi possível salvar a ficha.",
+        );
+      } finally {
+        setSalvando(false);
+      }
+    },
+    [usuarioId, repositorio],
+  );
+
   const limparErro = useCallback(() => setErro(null), []);
 
   const valor = useMemo<FichasContexto>(
@@ -144,10 +195,12 @@ export function FichasProvider({ children }: { children: ReactNode }) {
       erro,
       carregar,
       criar,
+      obter,
+      salvar,
       remover,
       limparErro,
     }),
-    [fichas, carregando, salvando, erro, carregar, criar, remover, limparErro],
+    [fichas, carregando, salvando, erro, carregar, criar, obter, salvar, remover, limparErro],
   );
 
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
