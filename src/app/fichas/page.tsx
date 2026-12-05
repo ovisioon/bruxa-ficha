@@ -46,16 +46,17 @@ export default function FichasPage() {
 
   const aoCriar = async (evento: React.FormEvent) => {
     evento.preventDefault();
-    if (!modoCriar) {
-      return;
-    }
-    const novo = await criar({ nome, classe });
-    if (novo) {
-      setNome("");
-      setClasse(null);
+    if (modoCriar) {
+      const novo = await criar({ nome, classe });
+      if (novo) {
+        setNome("");
+        setClasse(null);
+        limparErro();
+      }
+      setModoCriar(false);
+    } else {
       limparErro();
     }
-    setModoCriar(false);
   };
 
   const aoCancelar = () => setModoCriar(false);

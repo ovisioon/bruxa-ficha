@@ -33,3 +33,8 @@ body {
   color: var(--foreground);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
+
+/* Dark Reader compatible: use transparent bg so extensions don't override */
+html {
+  background-color: var(--background);
+}
