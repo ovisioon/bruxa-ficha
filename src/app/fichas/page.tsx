@@ -130,7 +130,7 @@ export default function FichasPage() {
           <button
             type="button"
             onClick={() => setModoCriar((aberto) => !aberto)}
-            className={`mb-4 w-full text-left text-sm text-musgo-claro hover:underline ${!modoCriar ? "hidden" : ""}`}
+            className={`mb-4 w-full text-left text-sm text-musgo-claro hover:underline ${modoCriar ? "hidden" : ""}`}
           >
             + Criar nova ficha
           </button>
