@@ -1,32 +1,193 @@
 "use client";
 
-import Link from "next/link";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth/react";
+import { useFichas } from "@/lib/fichas/react";
 
+/**
+ * Página principal de fichas.
+ *
+ * - Lista as fichas do usuário logado.
+ * - Formulário para criar nova ficha (nome obrigatório, classe opcional).
+ * - Formulário oculto até o usuário clicar "Criar nova ficha".
+ */
 export default function FichasPage() {
   const { sessao, sair } = useAuth();
+  const {
+    fichas,
+    carregando,
+    salvando,
+    erro,
+    limparErro,
+    criar,
+    carregar,
+  } = useFichas();
+  const router = useRouter();
+
+  const [nome, setNome] = useState<string>("");
+  const [classe, setClasse] = useState<"bruxarias" | "ciganas" | null>(null);
+  const [modoCriar, setModoCriar] = useState(false);
+
+  // Redireciona se não estiver logado
+  useEffect(() => {
+    if (!sessao) {
+      router.replace("/login");
+    }
+  }, [sessao, router]);
+
+  // Carrega fichas quando a sessão mudar
+  useEffect(() => {
+    if (sessao) {
+      limparErro();
+      carregar();
+    }
+  }, [sessao, limparErro, carregar]);
+
+  const aoCriar = async (evento: React.FormEvent) => {
+    evento.preventDefault();
+    if (!modoCriar) {
+      return;
+    }
+    const novo = await criar({ nome, classe });
+    if (novo) {
+      setNome("");
+      setClasse(null);
+      limparErro();
+    }
+    setModoCriar(false);
+  };
+
+  const aoCancelar = () => setModoCriar(false);
+
+  const aoLogar = () => {
+    sair();
+    router.replace("/login");
+  };
 
   return (
-    <main className="flex min-h-screen flex-1 flex-col items-center justify-center px-4 text-center">
+    <main className="flex min-h-screen flex-1 flex-col items-center justify-center px-4">
       <h1 className="font-display text-5xl font-semibold tracking-wide text-pergaminho">
-        Ficha de Personagem
+        Minhas Fichas
       </h1>
-      <p className="mt-2 text-sm text-muted">
-        Conectado como <span className="font-medium text-musgo-claro">@{sessao?.username}</span>
-      </p>
-      <div className="mt-8">
-        <button
-          onClick={() => void sair()}
-          className="rounded border border-borda px-4 py-2 text-muted transition-colors hover:border-sangue hover:text-sangue"
-        >
-          Sair
-        </button>
-        <Link
-          href="/login"
-          className="ml-4 rounded border border-borda px-4 py-2 text-muted transition-colors hover:border-musgo hover:text-musgo"
-        >
-          Voltar ao login
-        </Link>
+
+      <div className="w-full max-w-sm space-y-8">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-borda pb-4">
+          <span className="text-sm text-muted">
+            Conectado como <span className="font-medium text-musgo-claro">@{sessao?.username}</span>
+          </span>
+          <button
+            onClick={aoLogar}
+            className="rounded border border-borda px-3 py-1.5 text-xs text-muted transition-colors hover:border-musgo hover:text-musgo"
+          >
+            Sair
+          </button>
+        </div>
+
+        {/* Lista de fichas */}
+        <div>
+          <h2 className="text-lg font-semibold mb-4">Fichas criadas</h2>
+          {carregando ? (
+            <p className="text-sm text-muted">Carregando fichas…</p>
+          ) : fichas.length > 0 ? (
+            <ul className="space-y-3">
+              {fichas.map((f) => (
+                <li
+                  key={f.id}
+                  className="flex items-center justify-between rounded border border-borda bg-superficie p-3 shadow-sm shadow-black/10"
+                >
+                  <div className="flex flex-col gap-1">
+                    <span className="font-semibold text-musgo-claro">{f.nome}</span>
+                    <span className="text-xs text-muted">
+                      {f.classe ?? "Sem classe"} · • Vitalidade: {f.statusAtuais?.vitalidade ?? 0}
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => confirm(`Excluir a ficha ${f.nome}?`)}
+                    disabled={salvando}
+                    className="rounded border border-borda px-2 py-1 text-xs text-sangue transition-colors hover:border-sangue hover:text-sangue"
+                  >
+                    Excluir
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted">Nenhuma ficha. Crie a sua abaixo.</p>
+          )}
+        </div>
+
+        {/* Formulário de criação */}
+        <form onSubmit={aoCriar} className="rounded-lg border border-borda bg-superficie p-4 shadow-lg shadow-black/20">
+          <button
+            type="button"
+            onClick={() => setModoCriar((aberto) => !aberto)}
+            className={`mb-4 w-full text-left text-sm text-musgo-claro hover:underline ${!modoCriar && "hidden"}`}
+          >
+            + Modal: nova ficha
+          </button>
+
+          {modoCriar && (
+            <div className="space-y-3">
+              <label className="block text-sm">
+                <span className="text-muted">Nome do personagem *</span>
+                <input
+                  value={nome}
+                  onChange={(e) => setNome(e.target.value)}
+                  required
+                  maxLength={40}
+                  placeholder="Corvo da Nevoa"
+                  className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted/50 focus:border-musgo focus:outline-none"
+                />
+              </label>
+
+              <label className="block text-sm">
+                <span className="text-muted">Classe</span>
+                <select
+                  value={classe ?? ""}
+                  onChange={(e) =>
+                    setClasse((e.target.value === "bruxarias" ? "bruxarias" : e.target.value === "ciganas" ? "ciganas" : null) as any)
+                  }
+                  disabled={carregando || salvando}
+                  className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-sm text-foreground focus:border-musgo focus:outline-none"
+                >
+                  <option value="">Nenhuma</option>
+                  <option value="bruxarias" className="text-musgo-claro">
+                    Bruxarias
+                  </option>
+                  <option value="ciganas" className="text-musgo-claro">
+                    Ciganas
+                  </option>
+                </select>
+              </label>
+
+              <div className="flex items-center gap-2 pt-2">
+                <button
+                  type="submit"
+                  disabled={carregando || salvando}
+                  className="rounded bg-musgo px-4 py-2 text-sm font-medium text-pergamino transition-colors hover:bg-musgo-alt hover:text-background disabled:cursor-wait disabled:opacity-60"
+                >
+                  {salvando ? "Criando..." : "Criar ficha"}
+                </button>
+                <button
+                  type="button"
+                  onClick={aoCancelar}
+                  disabled={carregando || salvando}
+                  className="rounded border border-borda px-3 py-2 text-xs text-muted transition-colors hover:border-musgo hover:text-musgo disabled:opacity-60"
+                >
+                  Cancelar
+                </button>
+              </div>
+
+              {erro && (
+                <p className="mt-2 text-xs rounded border border-sangue/30 bg-sangue/10 px-2 py-1 text-sangue">
+                  {erro}
+                </p>
+              )}
+            </div>
+          )}
+        </form>
       </div>
     </main>
   );
