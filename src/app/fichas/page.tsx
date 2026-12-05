@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth/react";
 import { useFichas } from "@/lib/fichas/react";
+import { ROTULO_CLASSE } from "@/domain/ficha";
 
 /**
  * Página principal de fichas.
@@ -21,6 +22,7 @@ export default function FichasPage() {
     erro,
     limparErro,
     criar,
+    remover,
     carregar,
   } = useFichas();
   const router = useRouter();
@@ -101,11 +103,15 @@ export default function FichasPage() {
                   <div className="flex flex-col gap-1">
                     <span className="font-semibold text-musgo-claro">{f.nome}</span>
                     <span className="text-xs text-muted">
-                      {f.classe ?? "Sem classe"} · • Vitalidade: {f.statusAtuais?.vitalidade ?? 0}
+                      {(f.classe ? ROTULO_CLASSE[f.classe] : "Sem classe")} · • Vitalidade: {f.statusAtuais?.vitalidade ?? 0}
                     </span>
                   </div>
                   <button
-                    onClick={() => confirm(`Excluir a ficha ${f.nome}?`)}
+                    onClick={() => {
+                      if (confirm(`Excluir a ficha ${f.nome}?`)) {
+                        remover(f.id);
+                      }
+                    }}
                     disabled={salvando}
                     className="rounded border border-borda px-2 py-1 text-xs text-sangue transition-colors hover:border-sangue hover:text-sangue"
                   >
@@ -124,9 +130,9 @@ export default function FichasPage() {
           <button
             type="button"
             onClick={() => setModoCriar((aberto) => !aberto)}
-            className={`mb-4 w-full text-left text-sm text-musgo-claro hover:underline ${!modoCriar && "hidden"}`}
+            className={`mb-4 w-full text-left text-sm text-musgo-claro hover:underline ${!modoCriar ? "hidden" : ""}`}
           >
-            + Modal: nova ficha
+            + Criar nova ficha
           </button>
 
           {modoCriar && (
@@ -167,7 +173,7 @@ export default function FichasPage() {
                 <button
                   type="submit"
                   disabled={carregando || salvando}
-                  className="rounded bg-musgo px-4 py-2 text-sm font-medium text-pergamino transition-colors hover:bg-musgo-alt hover:text-background disabled:cursor-wait disabled:opacity-60"
+                  className="rounded bg-musgo px-4 py-2 text-sm font-medium text-pergamino transition-colors hover:bg-musgo-claro hover:text-background disabled:cursor-wait disabled:opacity-60"
                 >
                   {salvando ? "Criando..." : "Criar ficha"}
                 </button>
