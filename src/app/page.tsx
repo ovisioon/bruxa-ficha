@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 
 import { useAuth } from "@/lib/auth/react";
@@ -16,19 +16,15 @@ import { useAuth } from "@/lib/auth/react";
 export default function Home() {
   const { sessao, carregando } = useAuth();
   const router = useRouter();
-  const [pronto, setPronto] = useState(false);
 
   useEffect(() => {
     if (carregando) return;
-    if (!pronto) {
-      setPronto(true);
-      if (sessao) {
-        router.replace("/fichas");
-      } else {
-        router.replace("/login");
-      }
+    if (sessao) {
+      router.replace("/fichas");
+    } else {
+      router.replace("/login");
     }
-  }, [carregando, sessao, pronto, router]);
+  }, [carregando, sessao, router]);
 
   return (
     <main className="flex min-h-screen flex-1 flex-col items-center justify-center px-4 text-center">
@@ -36,7 +32,7 @@ export default function Home() {
         Ficha Bruxaria
       </h1>
       <p className="mt-2 text-sm text-muted">
-        Next.js 16 + Supabase · carregando acesso…
+        Next.js 16 + Firebase · carregando acesso…
       </p>
     </main>
   );

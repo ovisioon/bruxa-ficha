@@ -16,7 +16,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { createSupabaseAuthService } from "./supabase";
+import { createFirebaseAuthService } from "./firebase-auth";
 import type { AuthService, Session } from "./types";
 
 type AuthContexto = {
@@ -31,7 +31,7 @@ type AuthContexto = {
 const Contexto = createContext<AuthContexto | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [servico] = useState<AuthService>(() => createSupabaseAuthService());
+  const [servico] = useState<AuthService>(() => createFirebaseAuthService());
   const [sessao, setSessao] = useState<Session | null>(null);
   const [carregando, setCarregando] = useState(true);
 

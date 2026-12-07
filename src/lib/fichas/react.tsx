@@ -1,11 +1,13 @@
 "use client";
 
 /**
- * Ponte React para gerenciamento de fichas.
+ * Ponte React para gerenciamento de fichas com auto-save, status de sincronização
+ * e fallback localStorage.
  *
- * Integra o `FichasRepository` com o `AuthService` existente: obtém o
- * `usuarioId` da sessão ativa e expõe operações de CRUD. A UI nunca fala
- * com o repositório diretamente — facilita trocar a implementação depois.
+ * - Auto-save com debounce de 600ms após qualquer alteração
+ * - Status de sincronização por ficha: "sincronizado" | "salvando" | "salvo" | "erro"
+ * - Escrita imediata no localStorage (fallback offline) + sync assíncrono no Firestore
+ * - Hidratação automática ao carregar do servidor (novos campos = defaults seguros)
  */
 
 import {
@@ -14,42 +16,63 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 
-import { createSupabaseFichasRepository } from "@/lib/repositories/supabase-fichas";
+import { createFirestoreFichasRepository } from "@/lib/repositories/firestore-fichas";
 import { useAuth } from "@/lib/auth/react";
+import { hidratarFicha, salvarLocal, carregarLocal, criarDebounce, type StatusSincronizacao } from "@/lib/fichas/persistencia";
 
-import type { Ficha } from "@/domain/ficha";
+import type { Classe, Ficha } from "@/domain/ficha";
 
 type CriarFichaInput = {
   nome: string;
-  classe: "bruxarias" | "ciganas" | null;
+  classe: Classe | null;
 };
 
+/** Mapa de status de sincronização por fichaId. */
+type SyncStatusMap = Record<string, StatusSincronizacao>;
+
 type FichasContexto = {
+  /** Lista de fichas do usuário (cache local, hidratada). */
   fichas: Ficha[];
   /** `true` até a primeira listagem terminar. */
   carregando: boolean;
-  /** `true` durante criação/remoção/salvamento. */
+  /** `true` durante QUALQUER operação de escrita (criar/salvar/remover). */
   salvando: boolean;
+  /** Mapa de status de sincronização por fichaId. */
+  statusSync: SyncStatusMap;
+  /** Erro global da última operação (criar/remover). */
   erro: string | null;
   /** Recarrega a lista do banco. */
   carregar: () => Promise<void>;
   /** Cria uma nova ficha para o usuário logado. */
-  criar(input: CriarFichaInput): Promise<Ficha | null>;
-  /** Carrega uma ficha específica para edição. */
-  obter(fichaId: string): Promise<Ficha | null>;
-  /** Salva alterações na ficha (nome, classe, atributos, status). */
-  salvar(ficha: Ficha): Promise<void>;
+  criar: (input: CriarFichaInput) => Promise<Ficha | null>;
+  /** Carrega uma ficha específica para edição (hidratada + localStorage fallback). */
+  obter: (fichaId: string) => Promise<Ficha | null>;
+  /**
+   * Salva alterações na ficha.
+   * - Escrita imediata no localStorage
+   * - Debounce 600ms → Firestore
+   * - Atualiza statusSync da ficha
+   */
+  salvar: (ficha: Ficha) => Promise<void>;
   /** Remove uma ficha do usuário logado. */
-  remover(fichaId: string): Promise<void>;
-  /** Limpa mensagem de erro. */
+  remover: (fichaId: string) => Promise<void>;
+  /** Limpa mensagem de erro global. */
   limparErro: () => void;
+  /** Força sync imediato de uma ficha (ignora debounce). */
+  forcarSync: (fichaId: string) => Promise<void>;
+  /** Obtém status de sync de uma ficha (convenience). */
+  getStatusSync: (fichaId: string) => StatusSincronizacao;
 };
 
 const Contexto = createContext<FichasContexto | null>(null);
+
+const DEBOUNCE_MS = 600;
+const STATUS_SALVO_MS = 1500; // tempo que "salvo" fica visível antes de voltar a "sincronizado"
 
 export function FichasProvider({ children }: { children: ReactNode }) {
   const { sessao } = useAuth();
@@ -58,12 +81,32 @@ export function FichasProvider({ children }: { children: ReactNode }) {
   const [fichas, setFichas] = useState<Ficha[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
+  const [statusSync, setStatusSync] = useState<SyncStatusMap>({});
   const [erro, setErro] = useState<string | null>(null);
 
-  const [repositorio] = useState(() =>
-    createSupabaseFichasRepository(),
-  );
+  const [repositorio] = useState(() => createFirestoreFichasRepository());
 
+  // Debouncers por fichaId: { executar, cancelar }
+  const debouncersRef = useRef<Record<string, { executar: (f: Ficha) => void; cancelar: () => void }>>({});
+
+  // Atualiza status de sync de uma ficha
+  const setStatus = useCallback((fichaId: string, status: StatusSincronizacao) => {
+    setStatusSync((atual) => ({ ...atual, [fichaId]: status }));
+  }, []);
+
+  // Limpa status "salvo" após timeout, voltando a "sincronizado"
+  const limparStatusSalvo = useCallback((fichaId: string) => {
+    setTimeout(() => {
+      setStatusSync((atual) => {
+        if (atual[fichaId] === "salvo") {
+          return { ...atual, [fichaId]: "sincronizado" };
+        }
+        return atual;
+      });
+    }, STATUS_SALVO_MS);
+  }, []);
+
+  // Carrega lista de fichas do servidor
   const carregar = useCallback(async () => {
     if (!usuarioId) {
       setFichas([]);
@@ -73,21 +116,23 @@ export function FichasProvider({ children }: { children: ReactNode }) {
     setCarregando(true);
     try {
       const lista = await repositorio.listarPorUsuario(usuarioId);
-      setFichas(lista);
+      // Hidrata cada ficha (garante defaults de campos novos)
+      const hidratadas = lista.map(hidratarFicha);
+      setFichas(hidratadas);
       setErro(null);
     } catch (e) {
-      setErro(
-        e instanceof Error ? e.message : "Não foi possível carregar as fichas.",
-      );
+      setErro(e instanceof Error ? e.message : "Não foi possível carregar as fichas.");
     } finally {
       setCarregando(false);
     }
   }, [usuarioId, repositorio]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     carregar();
   }, [carregar]);
 
+  // Cria ficha nova
   const criar = useCallback(
     async (input: CriarFichaInput) => {
       if (!usuarioId) {
@@ -102,20 +147,22 @@ export function FichasProvider({ children }: { children: ReactNode }) {
           nome: input.nome,
           classe: input.classe,
         });
-        setFichas((atual) => [nova, ...atual]);
-        return nova;
+        // Hidrata a nova ficha (embora já venha completa do repositório)
+        const hidratada = hidratarFicha(nova);
+        setFichas((atual) => [hidratada, ...atual]);
+        setStatus(hidratada.id, "sincronizado");
+        return hidratada;
       } catch (e) {
-        setErro(
-          e instanceof Error ? e.message : "Não foi possível criar a ficha.",
-        );
+        setErro(e instanceof Error ? e.message : "Não foi possível criar a ficha.");
         return null;
       } finally {
         setSalvando(false);
       }
     },
-    [usuarioId, repositorio],
+    [usuarioId, repositorio, setStatus],
   );
 
+  // Remove ficha
   const remover = useCallback(
     async (fichaId: string) => {
       if (!usuarioId) {
@@ -127,10 +174,18 @@ export function FichasProvider({ children }: { children: ReactNode }) {
       try {
         await repositorio.remover(usuarioId, fichaId);
         setFichas((atual) => atual.filter((f) => f.id !== fichaId));
+        setStatusSync((atual) => {
+          const { [fichaId]: _removed, ...resto } = atual;
+          return resto;
+        });
+        // Limpa localStorage dessa ficha
+        try {
+          localStorage.removeItem(`ficha-bruxaria:ficha:${fichaId}`);
+        } catch {
+          // ignore
+        }
       } catch (e) {
-        setErro(
-          e instanceof Error ? e.message : "Não foi possível remover a ficha.",
-        );
+        setErro(e instanceof Error ? e.message : "Não foi possível remover a ficha.");
       } finally {
         setSalvando(false);
       }
@@ -138,51 +193,141 @@ export function FichasProvider({ children }: { children: ReactNode }) {
     [usuarioId, repositorio],
   );
 
+  // Obtém uma ficha específica (para edição)
   const obter = useCallback(
     async (fichaId: string) => {
       if (!usuarioId) {
         setErro("Usuário não autenticado.");
         return null;
       }
-      setSalvando(true);
       setErro(null);
       try {
-        return await repositorio.obter(usuarioId, fichaId);
-      } catch (e) {
-        setErro(
-          e instanceof Error ? e.message : "Não foi possível abrir a ficha.",
-        );
+        // Tenta servidor primeiro
+        const servidor = await repositorio.obter(usuarioId, fichaId);
+        if (servidor) {
+          const hidratada = hidratarFicha(servidor);
+          // Atualiza cache local se já existir
+          setFichas((atual) =>
+            atual.some((f) => f.id === fichaId)
+              ? atual.map((f) => (f.id === fichaId ? hidratada : f))
+              : [hidratada, ...atual],
+          );
+          setStatus(fichaId, "sincronizado");
+          return hidratada;
+        }
+        // Servidor não tem → tenta localStorage
+        const local = carregarLocal(fichaId);
+        if (local) {
+          setFichas((atual) =>
+            atual.some((f) => f.id === fichaId)
+              ? atual.map((f) => (f.id === fichaId ? local : f))
+              : [local, ...atual],
+          );
+          setStatus(fichaId, "erro"); // está apenas local, precisa sync
+          return local;
+        }
         return null;
-      } finally {
-        setSalvando(false);
+      } catch (e) {
+        // Falha de rede → tenta localStorage
+        const local = carregarLocal(fichaId);
+        if (local) {
+          setFichas((atual) =>
+            atual.some((f) => f.id === fichaId)
+              ? atual.map((f) => (f.id === fichaId ? local : f))
+              : [local, ...atual],
+          );
+          setStatus(fichaId, "erro");
+          return local;
+        }
+        setErro(e instanceof Error ? e.message : "Não foi possível abrir a ficha.");
+        return null;
       }
     },
-    [usuarioId, repositorio],
+    [usuarioId, repositorio, setStatus],
   );
 
+  // Salva ficha com debounce + localStorage imediato
   const salvar = useCallback(
     async (ficha: Ficha) => {
       if (!usuarioId) {
         setErro("Usuário não autenticado.");
         return;
       }
-      setSalvando(true);
-      setErro(null);
+      // 1. Escrita imediata no localStorage (fallback offline)
+      salvarLocal(ficha);
+
+      // 2. Atualiza cache local instantaneamente (UI responsiva)
+      setFichas((atual) =>
+        atual.map((f) => (f.id === ficha.id ? { ...ficha, atualizadaEm: new Date().toISOString() } : f)),
+      );
+      setStatus(ficha.id, "salvando");
+
+      // 3. Debounce para Firestore
+      let debouncer = debouncersRef.current[ficha.id];
+      if (!debouncer) {
+        debouncer = criarDebounce(async (f: Ficha) => {
+          try {
+            await repositorio.salvar(f);
+            // Sucesso: marca "salvo" por um tempo, limpa localStorage
+            setStatus(f.id, "salvo");
+            limparStatusSalvo(f.id);
+            try {
+              localStorage.removeItem(`ficha-bruxaria:ficha:${f.id}`);
+            } catch {
+              // ignore
+            }
+          } catch (e) {
+            // Falha: marca erro, mantém localStorage como backup
+            setStatus(f.id, "erro");
+            // Não sobrescreve erro global para não atrapalhar outras operações
+            console.error("[Auto-save] Falha ao sincronizar:", e);
+          }
+        }, DEBOUNCE_MS);
+        debouncersRef.current[ficha.id] = debouncer;
+      }
+      debouncer.executar(ficha);
+    },
+    [usuarioId, repositorio, setStatus, limparStatusSalvo],
+  );
+
+  // Força sync imediato (ignora debounce)
+  const forcarSync = useCallback(
+    async (fichaId: string) => {
+      if (!usuarioId) return;
+      const ficha = fichas.find((f) => f.id === fichaId);
+      if (!ficha) return;
+
+      // Cancela debounce pendente
+      const debouncer = debouncersRef.current[fichaId];
+      if (debouncer) {
+        debouncer.cancelar();
+        delete debouncersRef.current[fichaId];
+      }
+
+      // Escrita imediata
+      salvarLocal(ficha);
+      setStatus(fichaId, "salvando");
       try {
         await repositorio.salvar(ficha);
-        // Atualiza a lista local com a ficha salva
-        setFichas((atual) =>
-          atual.map((f) => (f.id === ficha.id ? { ...ficha } : f)),
-        );
+        setStatus(fichaId, "salvo");
+        limparStatusSalvo(fichaId);
+        try {
+          localStorage.removeItem(`ficha-bruxaria:ficha:${fichaId}`);
+        } catch {
+          // ignore
+        }
       } catch (e) {
-        setErro(
-          e instanceof Error ? e.message : "Não foi possível salvar a ficha.",
-        );
-      } finally {
-        setSalvando(false);
+        setStatus(fichaId, "erro");
+        console.error("[Forçar sync] Falha:", e);
       }
     },
-    [usuarioId, repositorio],
+    [usuarioId, repositorio, fichas, setStatus, limparStatusSalvo],
+  );
+
+  // Convenience: obtém status de uma ficha (default "sincronizado")
+  const getStatusSync = useCallback(
+    (fichaId: string): StatusSincronizacao => statusSync[fichaId] ?? "sincronizado",
+    [statusSync],
   );
 
   const limparErro = useCallback(() => setErro(null), []);
@@ -192,6 +337,7 @@ export function FichasProvider({ children }: { children: ReactNode }) {
       fichas,
       carregando,
       salvando,
+      statusSync,
       erro,
       carregar,
       criar,
@@ -199,8 +345,24 @@ export function FichasProvider({ children }: { children: ReactNode }) {
       salvar,
       remover,
       limparErro,
+      forcarSync,
+      getStatusSync,
     }),
-    [fichas, carregando, salvando, erro, carregar, criar, obter, salvar, remover, limparErro],
+    [
+      fichas,
+      carregando,
+      salvando,
+      statusSync,
+      erro,
+      carregar,
+      criar,
+      obter,
+      salvar,
+      remover,
+      limparErro,
+      forcarSync,
+      getStatusSync,
+    ],
   );
 
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;

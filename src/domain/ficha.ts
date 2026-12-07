@@ -5,16 +5,50 @@
 
 import type { Atributos } from "./atributos";
 import { calcularStatus, type StatusDerivados } from "./status";
+import { periciasIniciais, type BonusPericia } from "./pericias";
+import { SALDO_INICIAL_UM, type CategoriaEquipamento } from "./equipamentos";
+import { PROVISOES_INICIAIS, type EstadoProvisoes, type NivelCansaco } from "./sobrevivencia";
+import { condicoesIniciais, type EstadoCondicao } from "./condicoes";
+import { rituaisIniciais, type EstadoRitual } from "./rituais";
 
-/** A classe define a lista de rituais disponíveis (aba Rituais & Magia). */
-export const CLASSES = ["bruxarias", "ciganas"] as const;
+/** Re-exporta para conveniência dos consumidores (testes, UI). */
+export type { CategoriaEquipamento } from "./equipamentos";
+export type { EstadoProvisoes, NivelCansaco } from "./sobrevivencia";
+export type { EstadoCondicao } from "./condicoes";
+export type { EstadoRitual } from "./rituais";
+
+/** As 8 tradições mágicas funcionam como classes no sistema. */
+export const CLASSES = [
+  "bruxaria-natural",
+  "bruxaria-cosmica",
+  "bruxaria-domestica",
+  "bruxaria-elemental",
+  "bruxaria-caos",
+  "cigana-natural",
+  "cigana-elemental",
+  "cigana-caos",
+] as const;
 
 export type Classe = (typeof CLASSES)[number];
 
 export const ROTULO_CLASSE: Record<Classe, string> = {
-  bruxarias: "Bruxarias",
-  ciganas: "Ciganas",
+  "bruxaria-natural": "Bruxaria Natural",
+  "bruxaria-cosmica": "Bruxaria Cósmica",
+  "bruxaria-domestica": "Bruxaria Doméstica",
+  "bruxaria-elemental": "Bruxaria Elemental",
+  "bruxaria-caos": "Bruxaria do Caos",
+  "cigana-natural": "Cigana Natural",
+  "cigana-elemental": "Cigana Elemental",
+  "cigana-caos": "Cigana do Caos",
 };
+
+/** Mapeia classes legadas ("bruxarias"/"ciganas") para a primeira tradição do grupo. */
+export function migrarClasseLegada(valor: unknown): Classe | null {
+  if (valor === "bruxarias") return "bruxaria-natural";
+  if (valor === "ciganas") return "cigana-natural";
+  if (typeof valor === "string" && CLASSES.includes(valor as Classe)) return valor as Classe;
+  return null;
+}
 
 /** Pontos atuais de cada barra (gasto/dano). Máximos são sempre derivados. */
 export type StatusAtuais = {
@@ -23,23 +57,27 @@ export type StatusAtuais = {
   sanidade: number;
 };
 
-/** Perícia: nome, atributo base, valor (0-5), especialização opcional. */
+/** Perícia: nome, atributo base, bônus de treinamento (0–2). */
 export type Pericia = {
   id: string;
   nome: string;
   atributoBase: keyof Atributos;
-  valor: number; // 0-5
-  especializacao?: string;
+  bonus: BonusPericia; // 0 = sem treino, 1 = treinada, 2 = veterana
 };
 
-/** Item de equipamento. */
+/** Item de equipamento (inventário). Carga medida em slots por unidade. */
 export type Equipamento = {
   id: string;
   nome: string;
+  categoria: CategoriaEquipamento;
+  /** Unidades da entrada (itens iguais são agrupados). */
   quantidade: number;
+  /** Slots de carga ocupados por unidade. */
+  slots: number;
+  /** Preço de referência em UM (registro da compra/valor). */
+  custoUM?: number;
   descricao?: string;
   equipado: boolean;
-  peso?: number; // em kg
 };
 
 /** Recurso de sobrevivência (comida, água, bandagens, etc.). */
@@ -48,26 +86,6 @@ export type RecursoSobrevivencia = {
   nome: string;
   quantidade: number;
   unidade: string; // "un", "kg", "L", "dia"
-};
-
-/** Condição/aflição ativa no personagem. */
-export type Condicao = {
-  id: string;
-  nome: string;
-  descricao: string;
-  severidade: "leve" | "moderada" | "grave" | "critica";
-  fonte?: string; // ex.: "ritual", "combate", "doença"
-};
-
-/** Ritual conhecido pelo personagem. */
-export type Ritual = {
-  id: string;
-  nome: string;
-  classe: Classe;
-  custoSeiva: number;
-  descricao: string;
-  nivel: number; // 1-5
-  preparado: boolean; // se está preparado para uso imediato
 };
 
 /** Foto/retrato do personagem. */
@@ -90,16 +108,20 @@ export type Ficha = {
   atributos: Atributos;
   /** Status atuais (podem ser menores que os máximos por dano/gasto). */
   statusAtuais: StatusAtuais;
+  /** Cansaço individual (0–3). Nível 3 (Debilitado) drena 1 de Vitalidade atual ao ser atingido. */
+  cansaco: NivelCansaco;
+  /** Reserva compartilhada de provisões do grupo (aba Sobrevivência). */
+  provisoes: EstadoProvisoes;
   /** Perícias conhecidas. */
   pericias: Pericia[];
   /** Equipamentos possuídos. */
   equipamentos: Equipamento[];
   /** Recursos de sobrevivência. */
   sobrevivencia: RecursoSobrevivencia[];
-  /** Condições/aflições ativas. */
-  condicoes: Condicao[];
-  /** Rituais conhecidos. */
-  rituais: Ritual[];
+  /** Estado das 10 condições oficiais (toggle ativa/desligada + duração). */
+  condicoes: EstadoCondicao[];
+  /** Estado dos rituais da tradição da classe (indicador "usado na cena"). */
+  rituais: EstadoRitual[];
   /** Datas em ISO 8601. */
   criadaEm: string;
   atualizadaEm: string;
@@ -116,14 +138,16 @@ export function fichaVazia(usuarioId: string, nome: string, classe: Classe | nul
     nome,
     classe,
     retrato: null,
-    um: 0,
+    um: SALDO_INICIAL_UM, // saldo inicial da economia em UM
     atributos: attrsZero,
     statusAtuais: statusZero,
-    pericias: [],
+    cansaco: 0, // começa descansado
+    provisoes: PROVISOES_INICIAIS,
+    pericias: periciasIniciais(),
     equipamentos: [],
     sobrevivencia: [],
-    condicoes: [],
-    rituais: [],
+    condicoes: condicoesIniciais(), // 10 condições oficiais, todas desligadas
+    rituais: rituaisIniciais(classe),
     criadaEm: agora,
     atualizadaEm: agora,
   };

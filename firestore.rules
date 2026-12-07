@@ -1,0 +1,14 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Usuários só podem acessar seus próprios documentos em /users/{uid}/fichas
+    match /users/{uid}/fichas/{docId=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    // Documento do usuário (perfil) - leitura/escrita apenas pelo próprio usuário
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}

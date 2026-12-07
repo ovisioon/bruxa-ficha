@@ -1,2 +1,0 @@
-# Migrações SQL versionadas do schema Supabase.
-# A primeira migration (tabelas + RLS) entra na etapa de persistência.

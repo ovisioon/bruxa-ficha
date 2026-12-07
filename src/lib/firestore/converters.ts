@@ -1,0 +1,102 @@
+"use client";
+
+/**
+ * Firestore Data Converters para o modelo de domínio `Ficha`.
+ *
+ * - `toFirestore`: remove `id` (chave do documento) e garante tipos serializáveis.
+ * - `fromFirestore`: reconstrói `Ficha` completa com `id` do documento.
+ *
+ * Todos os campos são armazenados como tipos primitivos/arrays/objetos planos
+ * compatíveis com Firestore (sem classes, Map, Set, undefined, etc.).
+ */
+
+import {
+  FirestoreDataConverter,
+  type DocumentData,
+  type QueryDocumentSnapshot,
+  type SnapshotOptions,
+  Timestamp,
+} from "firebase/firestore";
+
+import type { Ficha, Pericia } from "@/domain/ficha";
+import { migrarClasseLegada } from "@/domain/ficha";
+import { garantirPericiasOficiais } from "@/domain/pericias";
+import { garantirInventario } from "@/domain/equipamentos";
+import { garantirProvisoes, limitarCansaco } from "@/domain/sobrevivencia";
+import { garantirCondicoes } from "@/domain/condicoes";
+import { garantirRituais } from "@/domain/rituais";
+
+/** Conversor para a subcollection `/users/{uid}/fichas/{fichaId}`. */
+export const fichaConverter: FirestoreDataConverter<Ficha> = {
+  /**
+   * Serializa Ficha → DocumentData para escrita no Firestore.
+   * Remove `id` (é a chave do doc) e converte datas para Timestamp.
+   */
+  toFirestore(ficha: Ficha): DocumentData {
+    const { id: _id, ...data } = ficha;
+    return {
+      ...data,
+      // Firestore prefere Timestamp para datas; mantemos string ISO no domínio
+      // mas gravamos como Timestamp para queries de ordenação nativas.
+      criadaEm: Timestamp.fromDate(new Date(ficha.criadaEm)),
+      atualizadaEm: Timestamp.fromDate(new Date(ficha.atualizadaEm)),
+    };
+  },
+
+  /**
+   * Desserializa DocumentSnapshot → Ficha.
+   * Injeta `id` do documento e converte Timestamps de volta para ISO strings.
+   */
+  fromFirestore(
+    snapshot: QueryDocumentSnapshot<DocumentData, SnapshotOptions>,
+  ): Ficha {
+    const data = snapshot.data();
+    // Migra classes legadas ("bruxarias"/"ciganas") para as 8 tradições.
+    const classe = migrarClasseLegada(data.classe);
+    return {
+      id: snapshot.id,
+      usuarioId: data.usuarioId,
+      nome: data.nome,
+      classe,
+      retrato: data.retrato ?? null,
+      um: data.um ?? 0,
+      atributos: data.atributos ?? { corpo: 0, instinto: 0, saber: 0, vontade: 0 },
+      statusAtuais: data.statusAtuais ?? { vitalidade: 0, seiva: 0, sanidade: 0 },
+      cansaco: limitarCansaco(data.cansaco ?? 0),
+      provisoes: garantirProvisoes(data.provisoes),
+      // Garante as 29 perícias oficiais na ordem canônica (normaliza fichas
+      // antigas salvas com lista vazia ou com o campo legado `valor`).
+      pericias: garantirPericiasOficiais((data.pericias ?? null) as Pericia[] | null),
+      equipamentos: garantirInventario(data.equipamentos ?? null),
+      sobrevivencia: data.sobrevivencia ?? [],
+      // Garante as 10 condições oficiais na ordem canônica (normaliza fichas
+      // antigas salvas com lista vazia ou com o shape legado por severidade).
+      condicoes: garantirCondicoes(data.condicoes),
+      // Garante rituais da tradição da classe do personagem.
+      rituais: garantirRituais(data.rituais, classe),
+      // Converte Timestamp → ISO string para consistência no domínio
+      criadaEm: data.criadaEm?.toDate?.()?.toISOString() ?? new Date().toISOString(),
+      atualizadaEm: data.atualizadaEm?.toDate?.()?.toISOString() ?? new Date().toISOString(),
+    };
+  },
+};
+
+/** Conversor simples para o documento de perfil do usuário (`/users/{uid}`). */
+export const userProfileConverter = {
+  toFirestore(profile: { username: string; email?: string; createdAt: Date }) {
+    return {
+      username: profile.username,
+      email: profile.email ?? null,
+      createdAt: Timestamp.fromDate(profile.createdAt),
+    };
+  },
+  fromFirestore(snapshot: QueryDocumentSnapshot) {
+    const data = snapshot.data();
+    return {
+      uid: snapshot.id,
+      username: data.username,
+      email: data.email ?? null,
+      createdAt: data.createdAt?.toDate?.() ?? new Date(),
+    };
+  },
+};

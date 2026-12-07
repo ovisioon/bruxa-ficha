@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth/react";
 import { useFichas } from "@/lib/fichas/react";
-import { ROTULO_CLASSE } from "@/domain/ficha";
+import { ROTULO_CLASSE, CLASSES, type Classe } from "@/domain/ficha";
 
 /**
  * Página principal de fichas.
@@ -29,7 +29,7 @@ export default function FichasPage() {
   const router = useRouter();
 
   const [nome, setNome] = useState<string>("");
-  const [classe, setClasse] = useState<"bruxarias" | "ciganas" | null>(null);
+  const [classe, setClasse] = useState<Classe | null>(null);
   const [modoCriar, setModoCriar] = useState(false);
 
   // Redireciona se não estiver logado
@@ -68,6 +68,10 @@ export default function FichasPage() {
     sair();
     router.replace("/login");
   };
+
+  // Agrupa classes por grupo mágico para o select
+  const classesBruxarias = CLASSES.filter((c) => c.startsWith("bruxaria-"));
+  const classesCiganas = CLASSES.filter((c) => c.startsWith("cigana-"));
 
   return (
     <main className="flex min-h-screen flex-1 flex-col items-center justify-center px-4">
@@ -159,22 +163,28 @@ export default function FichasPage() {
               </label>
 
               <label className="block text-sm">
-                <span className="text-muted">Classe</span>
+                <span className="text-muted">Tradição Mágica</span>
                 <select
                   value={classe ?? ""}
-                  onChange={(e) =>
-                    setClasse((e.target.value === "bruxarias" ? "bruxarias" : e.target.value === "ciganas" ? "ciganas" : null) as any)
-                  }
+                  onChange={(e) => setClasse((e.target.value || null) as Classe | null)}
                   disabled={carregando || salvando}
                   className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-sm text-foreground focus:border-musgo focus:outline-none"
                 >
                   <option value="">Nenhuma</option>
-                  <option value="bruxarias" className="text-musgo-claro">
-                    Bruxarias
-                  </option>
-                  <option value="ciganas" className="text-musgo-claro">
-                    Ciganas
-                  </option>
+                  <optgroup label="Bruxarias">
+                    {classesBruxarias.map((c) => (
+                      <option key={c} value={c} className="text-musgo-claro">
+                        {ROTULO_CLASSE[c]}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Ciganas">
+                    {classesCiganas.map((c) => (
+                      <option key={c} value={c} className="text-musgo-claro">
+                        {ROTULO_CLASSE[c]}
+                      </option>
+                    ))}
+                  </optgroup>
                 </select>
               </label>
 
@@ -182,7 +192,7 @@ export default function FichasPage() {
                 <button
                   type="submit"
                   disabled={carregando || salvando}
-                  className="rounded bg-musgo px-4 py-2 text-sm font-medium text-pergamino transition-colors hover:bg-musgo-claro hover:text-background disabled:cursor-wait disabled:opacity-60"
+                  className="rounded bg-musgo px-4 py-2 text-sm font-medium text-pergaminho transition-colors hover:bg-musgo-claro hover:text-background disabled:cursor-wait disabled:opacity-60"
                 >
                   {salvando ? "Criando..." : "Criar ficha"}
                 </button>
