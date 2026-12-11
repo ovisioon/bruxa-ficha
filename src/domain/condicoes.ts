@@ -9,6 +9,7 @@
  *   as 10 entradas sempre, ligadas ou desligadas (como as perícias).
  * - Regra geral do sistema: penalidades IDÊNTICAS não se acumulam; condições
  *   DISTINTAS coexistem e cada uma aplica seus efeitos em paralelo.
+ * - Condições não desaparecem automaticamente ao fim do combate — exigem encerramento ativo.
  */
 
 // ── Grupos ─────────────────────────────────────────────────────────────
@@ -61,54 +62,54 @@ export const CATALOGO_CONDICOES: readonly DefinicaoCondicao[] = [
     nome: "Caído",
     grupo: "fisica",
     efeitos:
-      "No chão: −2 em testes físicos de movimento e esquiva; deslocamento reduzido à metade.",
+      "No chão: ataques corpo a corpo contra você ganham +2; seu deslocamento é 0 (gasta 1 ação para levantar). Você pode rastejar (deslocamento reduzido à metade) sem se levantar.",
     encerramento:
-      "Gaste sua ação para levantar-se, ou seja ajudado por um aliado.",
+      "Gaste 1 ação para levantar-se, ou seja ajudado por um aliado (ação dele).",
   },
   {
     id: "ferido",
     nome: "Ferido",
     grupo: "fisica",
     efeitos:
-      "Ferida aberta: −1 em testes físicos até receber tratamento. Penalidades de Ferido não se acumulam entre si.",
+      "Ferida aberta: −2 em testes de Corpo; recuperação natural de Vitalidade não ocorre durante combate.",
     encerramento:
-      "Atendimento com bandagens (teste de Saber ou Instinto) ou descanso longo completo.",
+      "Atendimento com bandagens (teste de Medicina CD 12) ou descanso longo completo.",
   },
   {
     id: "preso",
     nome: "Preso",
     grupo: "fisica",
     efeitos:
-      "Imobilizado (cordas, garras, redes): deslocamento 0 e −2 em testes que exijam movimento livre, incluindo esquiva.",
+      "Imobilizado (cordas, garras, redes): deslocamento 0; −2 em testes que exijam movimento livre, incluindo esquiva e Atletismo; não pode se mover voluntariamente.",
     encerramento:
-      "Teste de Corpo para romper as amarras, ou ser solto por um aliado ou acontecimento externo.",
+      "Teste de Corpo + Atletismo CD 12 para romper as amarras (ação), ou ser solto por um aliado/acontecimento externo.",
   },
   {
     id: "sangrando",
     nome: "Sangrando",
     grupo: "fisica",
     efeitos:
-      "Perde 1 ponto de Vitalidade atual por rodada (ou intervalo definido pelo Mestre) até estancar a hemorragia.",
+      "No início de cada turno seu, perde 1 de Vitalidade atual até estancar a hemorragia. Se chegar a 0 de Vitalidade, entra em morrendo.",
     encerramento:
-      "Estancar a ferida: bandagens, atendimento (teste de Instinto) ou magia de cura.",
+      "Estancar a ferida: teste de Medicina CD 12 (ação), bandagens, ou magia de cura que restaure Vitalidade.",
   },
   {
     id: "envenenado",
     nome: "Envenenado",
     grupo: "fisica",
     efeitos:
-      "−2 em testes físicos e de concentração; sofre o efeito contínuo do veneno (dano ou sintoma definido pela fonte).",
+      "−2 em testes de Corpo e Instinto; no início de cada turno, sofre 1 de dano de Vitalidade (ou efeito do veneno) até curar-se.",
     encerramento:
-      "Antídoto, teste resistido de Corpo por intervalo, ou descanso longo com cuidados.",
+      "Antídoto específico, teste resistido de Corpo CD 14 a cada intervalo (definido pelo veneno), ou descanso longo com cuidados médicos (Medicina CD 14).",
   },
   {
     id: "atordoado",
     nome: "Atordoado",
     grupo: "fisica",
     efeitos:
-      "Sentidos em pane: perde sua ação no turno e sofre −2 em testes de reação até se recompôr.",
+      "Perde sua reação até o fim do turno; no seu próximo turno, sofre −2 no primeiro teste que fizer (apenas um). Não impede ação normal.",
     encerramento:
-      "Fim da rodada, ou teste de Corpo/Vontade conforme a fonte do atordoamento.",
+      "Fim do seu próximo turno, ou teste de Corpo/Vontade CD 12 conforme a fonte do atordoamento.",
   },
   // — Mentais e Sobrenaturais —
   {
@@ -116,43 +117,44 @@ export const CATALOGO_CONDICOES: readonly DefinicaoCondicao[] = [
     nome: "Amedrontado",
     grupo: "mental",
     efeitos:
-      "−2 em testes enquanto a fonte do medo estiver à vista; não se aproxima voluntariamente dela, a critério do Mestre.",
+      "−2 em todos os testes enquanto a fonte do medo estiver à vista/perceptível; não pode se aproximar voluntariamente da fonte (pode fugir ou agir à distância).",
     encerramento:
-      "Afastar-se da fonte, superar um teste de Vontade, ou o fim da cena.",
+      "Afastar-se da fonte (fora de percepção), superar teste de Vontade CD 13 (ação), ou fim da cena.",
   },
   {
     id: "enfeiticado",
     nome: "Enfeitiçado",
     grupo: "mental",
     efeitos:
-      "Encantado pelo feitiçador: não o ataca e sente-se inclinado a obedecer pedidos razoáveis — nunca contra a natureza mais profunda do personagem.",
+      "Encantado pelo feitiçador: não o ataca voluntariamente; sente-se inclinado a atender pedidos razoáveis — nunca contra a natureza mais profunda do personagem (Mestre decide).",
     encerramento:
-      "Dano causado pelo próprio feitiçador, teste de Vontade provocado, ou o fim da magia.",
+      "Dano causado pelo próprio feitiçador, teste de Vontade CD 14 provocado pelo feitiçador/aliados, ou fim da magia/efeito.",
   },
   {
     id: "perturbado",
     nome: "Perturbado",
     grupo: "mental",
     efeitos:
-      "Mente abalada (visões, vozes, memórias): −2 em testes de concentração e relacionados à Sanidade; o Mestre narra interferências.",
+      "Mente abalada (visões, vozes, memórias): −2 em testes de Saber e Instinto; o Mestre narra interferências narrativas (alucinações, flashbacks).",
     encerramento:
-      "Descanso longo, cena de conforto e vínculo (teste de Vontade), ou ritual de acalanto.",
+      "Recuperar 1 ponto de Sanidade (qualquer fonte), cena de conforto e vínculo com teste de Vontade CD 12, ou ritual de acalanto/terapia.",
   },
   {
     id: "possuido",
     nome: "Possuído",
     grupo: "mental",
     efeitos:
-      "Uma entidade domina o corpo: o Mestre conduz as ações do personagem, que permanece consciente porém impotente.",
+      "Uma entidade domina o corpo: o Mestre conduz as ações do personagem, que permanece consciente porém impotente. O personagem pode resistir internamente.",
     encerramento:
-      "Ritual de expulsão, teste de Vontade com ajuda externa, ou a entidade alcançar seu objetivo.",
+      "Ritual de expulsão, teste resistido de Vontade + Enraizamento CD 15 (ação, com ajuda externa opcional +2), ou a entidade alcançar seu objetivo.",
   },
 ] as const;
 
 /** Regra geral de acumulação — exibida no painel de consulta rápida. */
 export const REGRA_GERAL_PENALIDADES =
   "Penalidades idênticas não se acumulam: sofrer duas condições com −2 mantém o total em −2. " +
-  "Condições distintas coexistem, e cada uma aplica seus próprios efeitos em paralelo.";
+  "Condições distintas coexistem, e cada uma aplica seus próprios efeitos em paralelo. " +
+  "Condições não terminam automaticamente ao fim do combate — exigem encerramento ativo.";
 
 /** Busca a definição de referência de uma condição. */
 export function definicaoCondicao(id: CondicaoId): DefinicaoCondicao {

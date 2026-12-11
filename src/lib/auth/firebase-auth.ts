@@ -4,7 +4,7 @@
  * Implementação Firebase Auth de `AuthService` (nome de usuário + senha).
  *
  * O Firebase Auth exige e-mail; usamos o mesmo mapeamento do Supabase:
- * `<username>@ficha-bruxaria.com` (ver `usuario.ts`).
+ * `<username>@eclipse-rpg.com` (ver `usuario.ts`).
  * O username é armazenado em `displayName` do perfil do usuário Firebase.
  */
 

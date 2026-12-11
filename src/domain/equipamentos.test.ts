@@ -5,7 +5,7 @@ import {
   CATALOGO_SISTEMA,
   CATEGORIAS_DO_CATALOGO,
   PENALIDADE_SOBRECARGA,
-  SALDO_INICIAL_UM,
+  SALDO_INICIAL_LT,
   ROTULO_CATEGORIA,
   adicionarItemManual,
   comprarItem,
@@ -32,11 +32,11 @@ function itemInv(over: Partial<Equipamento> = {}): Equipamento {
 }
 
 /** Helper: item de catálogo (DadosItem). */
-function itemCat(over: Partial<{ nome: string; categoria: CategoriaEquipamento; custoUM: number; slots: number; descricao?: string }> = {}) {
+function itemCat(over: Partial<{ nome: string; categoria: CategoriaEquipamento; custoLT: number; slots: number; descricao?: string }> = {}) {
   return {
     nome: "Adaga",
     categoria: "arma_corpo" as CategoriaEquipamento,
-    custoUM: 10,
+    custoLT: 10,
     slots: 1,
     descricao: "Leve",
     ...over,
@@ -50,7 +50,7 @@ describe("catálogo de equipamentos", () => {
       expect(itens.length).toBeGreaterThan(0);
       for (const i of itens) {
         expect(i.categoria).toBe(cat);
-        expect(i.custoUM).toBeGreaterThanOrEqual(0);
+        expect(i.custoLT).toBeGreaterThanOrEqual(0);
         expect(i.slots).toBeGreaterThanOrEqual(1);
         expect(i.id).toMatch(/^cat_/);
       }
@@ -62,8 +62,8 @@ describe("catálogo de equipamentos", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("SALDO_INICIAL_UM é 100", () => {
-    expect(SALDO_INICIAL_UM).toBe(100);
+  it("SALDO_INICIAL_LT é 100", () => {
+    expect(SALDO_INICIAL_LT).toBe(100);
   });
 
   it("CAPACIDADE_SLOTS é 8 e PENALIDADE_SOBRECARGA é 2", () => {
@@ -122,54 +122,54 @@ describe("comprarItem", () => {
   const inventarioBase: Equipamento[] = [];
 
   it("sucesso: subtrai saldo, adiciona item novo ao inventário", () => {
-    const r = comprarItem(100, inventarioBase, itemCat({ nome: "Adaga", custoUM: 10, slots: 1 }));
+    const r = comprarItem(100, inventarioBase, itemCat({ nome: "Adaga", custoLT: 10, slots: 1 }));
     expect(r.ok).toBe(true);
     if (r.ok) {
-      expect(r.saldoUM).toBe(90);
+      expect(r.saldoLT).toBe(90);
       expect(r.inventario).toHaveLength(1);
       expect(r.inventario[0].nome).toBe("Adaga");
       expect(r.inventario[0].quantidade).toBe(1);
       expect(r.inventario[0].slots).toBe(1);
-      expect(r.inventario[0].custoUM).toBe(10);
+      expect(r.inventario[0].custoLT).toBe(10);
     }
   });
 
   it("falha: saldo insuficiente não muda estado (função pura)", () => {
-    const r = comprarItem(5, inventarioBase, itemCat({ custoUM: 10 }));
+    const r = comprarItem(5, inventarioBase, itemCat({ custoLT: 10 }));
     expect(r.ok).toBe(false);
     if (!r.ok) {
       expect(r.motivo).toContain("Saldo insuficiente");
-      expect(r.motivo).toContain("10 UM");
-      expect(r.motivo).toContain("5 UM");
+      expect(r.motivo).toContain("10 LT");
+      expect(r.motivo).toContain("5 LT");
     }
   });
 
   it("agrupa itens iguais (mesmo nome + categoria) incrementando quantidade", () => {
-    const r1 = comprarItem(100, [], itemCat({ nome: "Adaga", categoria: "arma_corpo", custoUM: 10, slots: 1 }));
+    const r1 = comprarItem(100, [], itemCat({ nome: "Adaga", categoria: "arma_corpo", custoLT: 10, slots: 1 }));
     expect(r1.ok).toBe(true);
-    const r2 = comprarItem(r1.ok ? r1.saldoUM : 100, r1.ok ? r1.inventario : [], itemCat({ nome: "Adaga", categoria: "arma_corpo", custoUM: 10, slots: 1 }));
+    const r2 = comprarItem(r1.ok ? r1.saldoLT : 100, r1.ok ? r1.inventario : [], itemCat({ nome: "Adaga", categoria: "arma_corpo", custoLT: 10, slots: 1 }));
     expect(r2.ok).toBe(true);
     if (r2.ok) {
       expect(r2.inventario).toHaveLength(1);
       expect(r2.inventario[0].quantidade).toBe(2);
-      expect(r2.saldoUM).toBe(80);
+      expect(r2.saldoLT).toBe(80);
     }
   });
 
   it("itens com mesmo nome mas categoria diferente NÃO agrupam", () => {
-    const r1 = comprarItem(100, [], itemCat({ nome: "Faca", categoria: "arma_corpo", custoUM: 10, slots: 1 }));
-    const r2 = comprarItem(r1.ok ? r1.saldoUM : 100, r1.ok ? r1.inventario : [], itemCat({ nome: "Faca", categoria: "ferramenta", custoUM: 10, slots: 1 }));
+    const r1 = comprarItem(100, [], itemCat({ nome: "Faca", categoria: "arma_corpo", custoLT: 10, slots: 1 }));
+    const r2 = comprarItem(r1.ok ? r1.saldoLT : 100, r1.ok ? r1.inventario : [], itemCat({ nome: "Faca", categoria: "ferramenta", custoLT: 10, slots: 1 }));
     expect(r2.ok).toBe(true);
     if (r2.ok) {
       expect(r2.inventario).toHaveLength(2);
     }
   });
 
-  it("preserva campos do catálogo (custoUM, slots, descricao) na entrada criada", () => {
-    const r = comprarItem(100, [], itemCat({ nome: "Espada", custoUM: 50, slots: 3, descricao: "Corte limpo" }));
+  it("preserva campos do catálogo (custoLT, slots, descricao) na entrada criada", () => {
+    const r = comprarItem(100, [], itemCat({ nome: "Espada", custoLT: 50, slots: 3, descricao: "Corte limpo" }));
     expect(r.ok).toBe(true);
     if (r.ok) {
-      expect(r.inventario[0].custoUM).toBe(50);
+      expect(r.inventario[0].custoLT).toBe(50);
       expect(r.inventario[0].slots).toBe(3);
       expect(r.inventario[0].descricao).toBe("Corte limpo");
       expect(r.inventario[0].equipado).toBe(false);
@@ -177,31 +177,31 @@ describe("comprarItem", () => {
   });
 
   it("não permite saldo negativo (bloqueia antes)", () => {
-    const r = comprarItem(5, [], itemCat({ custoUM: 10 }));
+    const r = comprarItem(5, [], itemCat({ custoLT: 10 }));
     expect(r.ok).toBe(false);
   });
 });
 
 describe("adicionarItemManual (item personalizado, sem custo)", () => {
   it("adiciona item novo com quantidade informada", () => {
-    const inv = adicionarItemManual([], itemCat({ nome: "Poção", categoria: "personalizado", custoUM: 0, slots: 1 }), 3);
+    const inv = adicionarItemManual([], itemCat({ nome: "Poção", categoria: "personalizado", custoLT: 0, slots: 1 }), 3);
     expect(inv).toHaveLength(1);
     expect(inv[0].quantidade).toBe(3);
-    expect(inv[0].custoUM).toBe(0);
+    expect(inv[0].custoLT).toBe(0);
     expect(inv[0].slots).toBe(1);
   });
 
   it("agrupa se já existe mesmo nome+categoria", () => {
     const base = [itemInv({ nome: "Poção", categoria: "personalizado", quantidade: 2, slots: 1 })];
-    const inv = adicionarItemManual(base, itemCat({ nome: "Poção", categoria: "personalizado", custoUM: 0, slots: 1 }), 3);
+    const inv = adicionarItemManual(base, itemCat({ nome: "Poção", categoria: "personalizado", custoLT: 0, slots: 1 }), 3);
     expect(inv).toHaveLength(1);
     expect(inv[0].quantidade).toBe(5);
   });
 
   it("força quantidade mínima 1", () => {
-    const inv = adicionarItemManual([], itemCat({ nome: "X", categoria: "personalizado", custoUM: 0, slots: 1 }), 0);
+    const inv = adicionarItemManual([], itemCat({ nome: "X", categoria: "personalizado", custoLT: 0, slots: 1 }), 0);
     expect(inv[0].quantidade).toBe(1);
-    const inv2 = adicionarItemManual([], itemCat({ nome: "X", categoria: "personalizado", custoUM: 0, slots: 1 }), -5);
+    const inv2 = adicionarItemManual([], itemCat({ nome: "X", categoria: "personalizado", custoLT: 0, slots: 1 }), -5);
     expect(inv2[0].quantidade).toBe(1);
   });
 });
@@ -246,16 +246,16 @@ describe("garantirInventario (normalização de dados legados)", () => {
     expect(inv[0].id).toMatch(/^inv_legado_0$/);
   });
 
-  it("preserva campos válidos (equipado, descricao, custoUM)", () => {
+  it("preserva campos válidos (equipado, descricao, custoLT)", () => {
     const inv = garantirInventario([{
       ...itemInv(),
       equipado: true,
       descricao: "Teste",
-      custoUM: 42,
+      custoLT: 42,
     }]);
     expect(inv[0].equipado).toBe(true);
     expect(inv[0].descricao).toBe("Teste");
-    expect(inv[0].custoUM).toBe(42);
+    expect(inv[0].custoLT).toBe(42);
   });
 });
 

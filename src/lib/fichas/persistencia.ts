@@ -8,7 +8,7 @@
  * - Hidratação de fichas carregadas do Firestore (novos campos = defaults seguros)
  */
 
-import type { Ficha, Classe, Pericia, Equipamento, EstadoCondicao, EstadoRitual, Retrato, StatusAtuais } from "@/domain/ficha";
+import type { Ficha, Classe, Pericia, Equipamento, EstadoCondicao, EstadoRitual, Retrato, StatusAtuais, VinculoNatural, EstadoPI, EstadoSinaisMata, EstadoAlquimia, EstadoSucata } from "@/domain/ficha";
 import type { Atributos } from "@/domain/atributos";
 import { fichaVazia, migrarClasseLegada } from "@/domain/ficha";
 import { calcularStatus } from "@/domain/status";
@@ -17,9 +17,13 @@ import { garantirInventario } from "@/domain/equipamentos";
 import { garantirCondicoes } from "@/domain/condicoes";
 import { garantirRituais } from "@/domain/rituais";
 import { limitarCansaco, garantirProvisoes, PROVISOES_INICIAIS } from "@/domain/sobrevivencia";
+import { normalizarAfinidade, type AfinidadeElemental } from "@/domain/classes";
+import { garantirPI } from "@/domain/investigacao";
+import { ESTADO_ALQUIMIA_INICIAL } from "@/domain/alquimia";
+import { ESTADO_SUCATA_INICIAL } from "@/domain/sucata";
 
-const LS_PREFIX = "ficha-bruxaria:ficha:";
-const LS_VERSION = 1;
+const LS_PREFIX = "eclipse-rpg:ficha:";
+const LS_VERSION = 3; // bumped for new fields (afinidadeElemental, classes)
 
 /** Estados possíveis de sincronização da ficha ativa. */
 export type StatusSincronizacao =
@@ -54,7 +58,10 @@ export function hidratarFicha(bruta: Partial<Ficha> & { id: string }): Ficha {
   const nome = bruta.nome ?? "Sem Nome";
   const classe = migrarClasseLegada(bruta.classe ?? null);
   const retrato = normalizarRetrato(bruta.retrato);
-  const um = typeof bruta.um === "number" ? bruta.um : 0;
+  const vinculoNatural = normalizarVinculoNatural(bruta.vinculoNatural);
+  const afinidadeElemental: AfinidadeElemental | null = normalizarAfinidade(bruta.afinidadeElemental);
+  // Compatibilidade: lê `lt` (novo) ou `um` (legado)
+  const lt = typeof bruta.lt === "number" ? bruta.lt : (typeof bruta.um === "number" ? bruta.um : 0);
 
   const attrs = normalizarAtributos(bruta.atributos);
   const statusMax = calcularStatus(attrs);
@@ -67,6 +74,14 @@ export function hidratarFicha(bruta: Partial<Ficha> & { id: string }): Ficha {
   const equipamentos = garantirInventario(bruta.equipamentos ?? null);
   const condicoes = garantirCondicoes(bruta.condicoes);
   const rituais = garantirRituais(bruta.rituais, classe);
+  const investigacao = garantirPI(bruta.investigacao);
+  const sinaisMata = Array.isArray(bruta.sinaisMata) ? bruta.sinaisMata : [];
+  const alquimia = (bruta.alquimia && typeof bruta.alquimia === "object" && Array.isArray((bruta.alquimia as EstadoAlquimia).ingredientes))
+    ? bruta.alquimia as EstadoAlquimia
+    : ESTADO_ALQUIMIA_INICIAL;
+  const sucata = (bruta.sucata && typeof bruta.sucata === "object" && Array.isArray((bruta.sucata as EstadoSucata).materiais))
+    ? bruta.sucata as EstadoSucata
+    : ESTADO_SUCATA_INICIAL;
 
   const criadaEm = typeof bruta.criadaEm === "string" ? bruta.criadaEm : new Date().toISOString();
   const atualizadaEm = typeof bruta.atualizadaEm === "string" ? bruta.atualizadaEm : new Date().toISOString();
@@ -76,8 +91,10 @@ export function hidratarFicha(bruta: Partial<Ficha> & { id: string }): Ficha {
     usuarioId,
     nome,
     classe,
+    afinidadeElemental,
     retrato,
-    um,
+    vinculoNatural,
+    lt,
     atributos: attrs,
     statusAtuais,
     cansaco,
@@ -87,9 +104,23 @@ export function hidratarFicha(bruta: Partial<Ficha> & { id: string }): Ficha {
     sobrevivencia: Array.isArray(bruta.sobrevivencia) ? bruta.sobrevivencia : [],
     condicoes,
     rituais,
+    investigacao,
+    sinaisMata,
+    alquimia,
+    sucata,
     criadaEm,
     atualizadaEm,
   };
+}
+
+/** Normaliza vínculo natural (null | {descricao, usadoNaSessao}). */
+function normalizarVinculoNatural(v: unknown): VinculoNatural | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const descricao = typeof o.descricao === "string" && o.descricao.trim() ? o.descricao.trim() : null;
+  if (!descricao) return null;
+  const usadoNaSessao = typeof o.usadoNaSessao === "boolean" ? o.usadoNaSessao : false;
+  return { descricao, usadoNaSessao };
 }
 
 /** Normaliza retrato (null | {url, alt}) */

@@ -1,6 +1,6 @@
 /**
- * Sobrevivência: Cansaço individual (desgaste) e reserva compartilhada de
- * provisões do grupo.
+ * Sobrevivência: Cansaço individual (desgaste), reserva compartilhada de
+ * provisões do grupo, testes de viagem/navegação e Sinais da Mata.
  *
  * Regras isoladas aqui (domínio puro, sem React/Firebase):
  * - Cansaço é um medidor individual restrito ao intervalo inteiro [0, 3].
@@ -10,6 +10,12 @@
  * - Provisões são uma reserva COMPARTILHADA pelo grupo, com três estados
  *   (Abundantes, Baixas, Esgotadas) e regras de consumo em viagem/
  *   acampamento; Esgotadas gera risco de desgaste (subir Cansaço).
+ * - Viagem/Navegação: testes 3d6 + Instinto + Sobrevivência quando há
+ *   incerteza, perigo ou decisão relevante; Sucesso, Complicação/Falha,
+ *   Escolha Difícil em situações perigosas.
+ * - Sinais da Mata: sinais ambientais/sobrenaturais (fauna silenciosa,
+ *   fungos luminosos, raízes anormais, vento subterrâneo, vegetação alterada)
+ *   servindo como Alerta, Atmosfera, Orientação ou Presságio.
  */
 
 // ── Cansaço (desgaste individual) ─────────────────────────────────────
@@ -127,3 +133,207 @@ export function garantirProvisoes(valor: unknown): EstadoProvisoes {
 export function provisoesEmRisco(provisoes: EstadoProvisoes): boolean {
   return provisoes === "esgotadas";
 }
+
+// ── Testes de Viagem/Navegação ──────────────────────────────────────────
+
+/** Resultado de um teste de viagem/navegação (3d6 + Instinto + Sobrevivência). */
+export type ResultadoViagem = {
+  /** Soma dos 3d6 (3–18). */
+  somaDados: number;
+  /** Bônus total: Instinto + Sobrevivência. */
+  bonus: number;
+  /** Total final (somaDados + bonus). */
+  total: number;
+  /** Classificação do resultado. */
+  resultado: "sucesso" | "complicacao" | "falha" | "escolha-dificil";
+  /** Descrição narrativa do que acontece. */
+  descricao: string;
+};
+
+/** CD base para testes de viagem/navegação. */
+export const CD_VIAGEM_BASE = 12;
+
+/** CD para escolha difícil (situação de perigo extremo). */
+export const CD_ESCOLHA_DIFICIL = 16;
+
+/**
+ * Realiza um teste de viagem/navegação: 3d6 + Instinto + Sobrevivência.
+ *
+ * Regras do manual Eclipse RPG:
+ * - Sucesso (total >= CD base): o grupo avança, encontra o caminho ou evita o perigo.
+ * - Complicação (total entre CD base - 3 e CD base - 1): avança, mas com custo (tempo, recursos, desgaste, encontro).
+ * - Falha (total < CD base - 3): não avança, perde tempo, sofre desgaste ou encontro hostil.
+ * - Escolha Difícil (total >= CD_ESCOLHA_DIFICIL em situação de perigo extremo): o Mestre oferece duas opções ruins; o grupo escolhe uma.
+ *
+ * @param instinto Valor do atributo Instinto do personagem (0–5).
+ * @param sobrevivencia Bônus da perícia Sobrevivência do personagem (pode ser negativo).
+ * @param cd Dificuldade base (padrão 12; aumente para situações mais perigosas).
+ * @param perigoExtremo Se true, ativa a regra de Escolha Difícil (CD 16).
+ * @returns Resultado completo com dados, total e classificação.
+ */
+export function testarViagem(
+  instinto: number,
+  sobrevivencia: number,
+  cd: number = CD_VIAGEM_BASE,
+  perigoExtremo: boolean = false,
+): ResultadoViagem {
+  // Rola 3d6
+  const d1 = Math.floor(Math.random() * 6) + 1;
+  const d2 = Math.floor(Math.random() * 6) + 1;
+  const d3 = Math.floor(Math.random() * 6) + 1;
+  const somaDados = d1 + d2 + d3;
+
+  const bonus = Math.round(Number(instinto) || 0) + Math.round(Number(sobrevivencia) || 0);
+  const total = somaDados + bonus;
+
+  let resultado: ResultadoViagem["resultado"];
+  let descricao: string;
+
+  if (perigoExtremo && total >= CD_ESCOLHA_DIFICIL) {
+    resultado = "escolha-dificil";
+    descricao =
+      "ESCOLHA DIFÍCIL: Situação de perigo extremo. O Mestre apresenta duas opções ruins; o grupo deve escolher uma. Ex.: abandonar equipamento para fugir mais rápido, ou arriscar confronto para proteger feridos.";
+  } else if (total >= cd) {
+    resultado = "sucesso";
+    descricao =
+      "SUCESSO: O grupo avança, encontra o caminho ou evita o perigo sem custos adicionais.";
+  } else if (total >= cd - 3) {
+    resultado = "complicacao";
+    descricao =
+      "COMPLICAÇÃO: O grupo avança, mas há um custo — tempo extra, gasto de provisões, +1 Cansaço a alguém, ou encontro inesperado. O Mestre define o custo.";
+  } else {
+    resultado = "falha";
+    descricao =
+      "FALHA: O grupo não avança ou se perde. Perde tempo valioso, gasta provisões, alguém sobe 1 nível de Cansaço, ou surge um encontro hostil. O Mestre define a consequência.";
+  }
+
+  return { somaDados, bonus, total, resultado, descricao };
+}
+
+/** Rótulos para exibição dos resultados de viagem. */
+export const ROTULO_RESULTADO_VIAGEM: Record<ResultadoViagem["resultado"], string> = {
+  sucesso: "Sucesso",
+  complicacao: "Complicação",
+  falha: "Falha",
+  "escolha-dificil": "Escolha Difícil",
+};
+
+// ── Sinais da Mata ──────────────────────────────────────────────────────
+
+/** Tipos de Sinais da Mata (categorias funcionais). */
+export const TIPOS_SINAL_MATA = ["alerta", "atmosfera", "orientacao", "pressagio"] as const;
+
+export type TipoSinalMata = (typeof TIPOS_SINAL_MATA)[number];
+
+export const ROTULO_TIPO_SINAL_MATA: Record<TipoSinalMata, string> = {
+  alerta: "⚠ Alerta",
+  atmosfera: "🌫 Atmosfera",
+  orientacao: "🧭 Orientação",
+  pressagio: "🔮 Presságio",
+};
+
+/** Exemplos canônicos de Sinais da Mata por tipo (para inspiração do Mestre). */
+export const EXEMPLOS_SINAIS_MATA: Record<TipoSinalMata, string[]> = {
+  alerta: [
+    "Fauna silencia de repente — pássaros param de cantar, insetos cessam o zumbido.",
+    "Cavalos e animais de carga recuam, orelhas achatadas, relincham de medo.",
+    "Cheiro súbito de ozônio, enxofre ou sangue velho no ar parado.",
+    "Sombras se alongam contra a direção da luz; algo grande passa entre as árvores.",
+    "Marcas de garras frescas em troncos, ainda gotejando seiva.",
+  ],
+  atmosfera: [
+    "Fungos bioluminescentes pulsam em tons de azul e roxo no chão da floresta.",
+    "Névoa baixa que não se dissipa com o vento, fria ao toque, cheira a musgo antigo.",
+    "Árvores com cascas que brilham fracamente, veias de luz sob a superfície.",
+    "Canto de coruja que soa como voz humana sussurrando nomes.",
+    "Temperatura cai abruptamente; hálito visível mesmo ao meio-dia.",
+  ],
+  orientacao: [
+    "Raízes expostas formam setas naturais apontando na mesma direção.",
+    "Musgo cresce só de um lado dos troncos — mas o lado 'errado' para o hemisfério.",
+    "Vento subterrâneo assobia entre fendas no solo, sempre vindo da mesma direção.",
+    "Cipós pendem todos inclinados para o mesmo ponto cardeal.",
+    "Pedras cobertas de limo formam círculos concêntricos no chão — centro aponta o caminho.",
+  ],
+  pressagio: [
+    "Árvore morta brota flores negras fora de estação; caem em cinza ao toque.",
+    "Rio ou córrego corre na direção oposta à declividade natural por alguns metros.",
+    "Reflexo na água mostra o céu noturno mesmo sob sol forte.",
+    "Pássaros voam em espiral perfeita, silenciosos, formando um olho no céu.",
+    "Vegetação ao redor de uma clareira murcha e recupera em ciclos de minutos.",
+  ],
+};
+
+/** Um Sinal da Mata registrado durante a sessão. */
+export type SinalMata = {
+  /** Identificador único (timestamp + aleatório). */
+  id: string;
+  /** Tipo funcional do sinal. */
+  tipo: TipoSinalMata;
+  /** Descrição do que foi observado. */
+  descricao: string;
+  /** Local aproximado (ex.: "trilha norte", "clareira do carvalho"). */
+  local?: string;
+  /** Quando foi observado (ISO string). */
+  observadoEm: string;
+  /** Notas do Mestre/jogadores (interpretação, ações tomadas). */
+  notas?: string;
+};
+
+/** Estado da lista de Sinais da Mata na ficha. */
+export type EstadoSinaisMata = SinalMata[];
+
+/** Estado inicial vazio para Sinais da Mata. */
+export const SINAIS_MATA_INICIAIS: EstadoSinaisMata = [];
+
+/** Cria um novo Sinal da Mata com ID único e timestamp. */
+export function criarSinalMata(
+  tipo: TipoSinalMata,
+  descricao: string,
+  local: string = "",
+  notas: string = "",
+): SinalMata {
+  return {
+    id: `sinal-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    tipo,
+    descricao,
+    local: local.trim() || undefined,
+    observadoEm: new Date().toISOString(),
+    notas: notas.trim() || undefined,
+  };
+}
+
+/** Adiciona um sinal à lista (retorna nova lista). */
+export function adicionarSinalMata(estado: EstadoSinaisMata, sinal: SinalMata): EstadoSinaisMata {
+  return [...estado, sinal];
+}
+
+/** Remove um sinal pelo ID (retorna nova lista). */
+export function removerSinalMata(estado: EstadoSinaisMata, id: string): EstadoSinaisMata {
+  return estado.filter((s) => s.id !== id);
+}
+
+/** Limpa todos os sinais (nova investigação, nova região, etc.). */
+export function limparSinaisMata(): EstadoSinaisMata {
+  return [];
+}
+
+/** Agrupa sinais por tipo para exibição. */
+export function sinaisMataPorTipo(estado: EstadoSinaisMata): Record<TipoSinalMata, SinalMata[]> {
+  const agrupado: Record<TipoSinalMata, SinalMata[]> = {
+    alerta: [],
+    atmosfera: [],
+    orientacao: [],
+    pressagio: [],
+  };
+  for (const s of estado) {
+    agrupado[s.tipo].push(s);
+  }
+  return agrupado;
+}
+
+/** Regra geral dos Sinais da Mata para exibição na UI. */
+export const REGRA_GERAL_SINAIS_MATA =
+  "Sinais da Mata são observações ambientais/sobrenaturais que o Mestre descreve ou os jogadores notam. " +
+  "Não gastam ação nem rolagem — servem para Alerta (perigo iminente), Atmosfera (tom da cena), " +
+  "Orientação (pista de navegação) ou Presságio (evento futuro). O Mestre decide o significado mecânico, se houver.";

@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 
 import { useAuth } from "@/lib/auth/react";
 import { normalizarUsername, validarSenha, validarUsername } from "@/lib/auth/usuario";
+import { RunicRain } from "@/components/ui/runic-rain";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -44,13 +45,15 @@ export default function LoginPage() {
 
   return (
     <main className="flex min-h-screen flex-1 flex-col items-center justify-center px-4">
+      {/* Chuva rúnica decorativa — fixed, pointer-events-none, atrás do conteúdo */}
+      <RunicRain />
       <div className="w-full max-w-sm">
         <header className="mb-8 text-center">
-          <p className="font-display text-lg italic text-musgo-claro">
+          <p className="font-display text-lg italic text-secondary-foreground">
             o que cresce na penumbra
           </p>
-          <h1 className="font-display mt-1 text-5xl font-semibold tracking-wide text-pergaminho">
-            Ficha Bruxaria
+          <h1 className="font-display mt-1 text-5xl font-semibold tracking-wide text-foreground">
+            Eclipse RPG
           </h1>
           <p className="mt-3 text-sm text-muted">
             Entre com seu nome de usuário — e-mail nunca é pedido.
@@ -59,7 +62,7 @@ export default function LoginPage() {
 
         <form
           onSubmit={aoEnviar}
-          className="rounded-lg border border-borda bg-superficie p-6 shadow-xl shadow-black/40"
+          className="glass-panel rounded-xl p-6"
         >
           {/* Alternância entrar / cadastrar */}
           <div className="mb-6 grid grid-cols-2 gap-1 rounded-md border border-borda p-1">
@@ -73,7 +76,7 @@ export default function LoginPage() {
                 }}
                 className={`rounded px-3 py-2 text-sm transition-colors ${
                   modo === opcao
-                    ? "bg-musgo text-pergaminho"
+                    ? "bg-primary text-primary-foreground"
                     : "text-muted hover:text-foreground"
                 }`}
               >
@@ -94,7 +97,7 @@ export default function LoginPage() {
               autoCorrect="off"
               spellCheck={false}
               placeholder="corvo_da_nevoa"
-              className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-foreground placeholder:text-muted/50 focus:border-musgo focus:outline-none"
+              className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-foreground placeholder:text-muted/50 focus:border-primary focus:outline-none"
             />
           </label>
 
@@ -110,7 +113,7 @@ export default function LoginPage() {
                 modo === "entrar" ? "current-password" : "new-password"
               }
               placeholder="••••••"
-              className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-foreground placeholder:text-muted/50 focus:border-musgo focus:outline-none"
+              className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-foreground placeholder:text-muted/50 focus:border-primary focus:outline-none"
             />
           </label>
 
@@ -126,7 +129,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={enviando}
-            className="mt-6 w-full rounded bg-musgo px-3 py-2.5 font-medium text-pergaminho transition-colors hover:bg-musgo-claro hover:text-background disabled:cursor-wait disabled:opacity-60"
+            className="mt-6 w-full rounded bg-primary px-3 py-2.5 font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-wait disabled:opacity-60"
           >
             {enviando
               ? "Consultando os espíritos…"

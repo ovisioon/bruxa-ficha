@@ -25,6 +25,7 @@ import { garantirInventario } from "@/domain/equipamentos";
 import { garantirProvisoes, limitarCansaco } from "@/domain/sobrevivencia";
 import { garantirCondicoes } from "@/domain/condicoes";
 import { garantirRituais } from "@/domain/rituais";
+import { garantirPI } from "@/domain/investigacao";
 
 /** Conversor para a subcollection `/users/{uid}/fichas/{fichaId}`. */
 export const fichaConverter: FirestoreDataConverter<Ficha> = {
@@ -53,13 +54,23 @@ export const fichaConverter: FirestoreDataConverter<Ficha> = {
     const data = snapshot.data();
     // Migra classes legadas ("bruxarias"/"ciganas") para as 8 tradições.
     const classe = migrarClasseLegada(data.classe);
+    // Compatibilidade: lê `lt` (novo) ou `um` (legado)
+    const lt = typeof data.lt === "number" ? data.lt : (typeof data.um === "number" ? data.um : 0);
+    // Alquimia e Sucata (novos campos)
+    const alquimia = (data.alquimia && typeof data.alquimia === "object" && Array.isArray((data.alquimia as { ingredientes: unknown[] }).ingredientes))
+      ? data.alquimia as { ingredientes: { id: string; quantidade: number }[] }
+      : { ingredientes: [] };
+    const sucata = (data.sucata && typeof data.sucata === "object" && Array.isArray((data.sucata as { materiais: unknown[] }).materiais))
+      ? data.sucata as { materiais: { id: string; quantidade: number }[] }
+      : { materiais: [] };
     return {
       id: snapshot.id,
       usuarioId: data.usuarioId,
       nome: data.nome,
       classe,
+      afinidadeElemental: data.afinidadeElemental ?? null,
       retrato: data.retrato ?? null,
-      um: data.um ?? 0,
+      lt,
       atributos: data.atributos ?? { corpo: 0, instinto: 0, saber: 0, vontade: 0 },
       statusAtuais: data.statusAtuais ?? { vitalidade: 0, seiva: 0, sanidade: 0 },
       cansaco: limitarCansaco(data.cansaco ?? 0),
@@ -74,6 +85,13 @@ export const fichaConverter: FirestoreDataConverter<Ficha> = {
       condicoes: garantirCondicoes(data.condicoes),
       // Garante rituais da tradição da classe do personagem.
       rituais: garantirRituais(data.rituais, classe),
+      // Garante PI (Pontos Investigativos) pool compartilhado.
+      investigacao: garantirPI(data.investigacao),
+      // Sinais da Mata observados (array de objetos simples, compatível com Firestore).
+      sinaisMata: Array.isArray(data.sinaisMata) ? data.sinaisMata : [],
+      // Alquimia e Sucata
+      alquimia,
+      sucata,
       // Converte Timestamp → ISO string para consistência no domínio
       criadaEm: data.criadaEm?.toDate?.()?.toISOString() ?? new Date().toISOString(),
       atualizadaEm: data.atualizadaEm?.toDate?.()?.toISOString() ?? new Date().toISOString(),

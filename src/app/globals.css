@@ -1,40 +1,1704 @@
 @import "tailwindcss";
 
-/* Paleta do sistema: noite, musgo e osso. Sempre escuro. */
-:root {
-  --background: #0b0e0c;
-  --foreground: #d8d5c9;
-  --muted: #8a8f85;
-  --musgo: #4c7a5c;
-  --musgo-claro: #7fae8e;
-  --sangue: #a04545;
-  --pergaminho: #e4ddc9;
-  --borda: #263029;
-  --superficie: #111512;
-}
+/* ==========================================================================
+   DESIGN TOKENS — Grimório (oklch) + Nomes em PT (legado)
+   ========================================================================== */
 
 @theme inline {
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-cinzel), ui-serif, Georgia, serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+
+  /* Recursos do sistema (semânticos) */
+  --color-vitality: var(--vitality);
+  --color-seiva: var(--seiva);
+  --color-sanity: var(--sanity);
+  --color-amarelo: var(--amarelo);
+
+  /* Tokens legados (PT) — mantidos para compatibilidade com componentes existentes */
   --color-musgo: var(--musgo);
   --color-musgo-claro: var(--musgo-claro);
   --color-sangue: var(--sangue);
   --color-pergaminho: var(--pergaminho);
   --color-borda: var(--borda);
   --color-superficie: var(--superficie);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-display: var(--font-cormorant);
+
+  /* Escala de raios */
+  --radius: 0.75rem;
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+}
+
+:root {
+  color-scheme: dark;
+
+  /* === PALETA GRIMÓRIO (oklch) === */
+  /* Obsidiana, musgo, pergaminho, cobre-dourado */
+  --background: oklch(0.14 0.018 190);
+  --foreground: oklch(0.9 0.035 85);
+  --muted: oklch(0.68 0.03 100);           /* texto sutil — para text-muted */
+
+  /* Primária = cobre-dourado (botões, foco, links, Seiva) */
+  --primary: oklch(0.84 0.17 128);
+  --primary-foreground: oklch(0.14 0.02 160);
+
+  /* Secundário = musgo (pills, tints secundários) */
+  --secondary: oklch(0.23 0.03 155);
+  --secondary-foreground: oklch(0.9 0.035 85);
+
+  /* Acento = dourado quente (avisos, "usado na cena", Cansaço nível 1) */
+  --accent: oklch(0.8 0.12 85);
+  --accent-foreground: oklch(0.15 0.02 160);
+
+  --destructive: oklch(0.6 0.2 25);
+  --border: oklch(0.76 0.1 75 / 0.18);
+  --ring: oklch(0.7 0.14 148);
+
+  /* Recursos semânticos (cada um com matiz própria) */
+  --vitality: oklch(0.6 0.2 22);         /* vermelho sangue */
+  --seiva: oklch(0.84 0.17 128);         /* cobre-dourado = primary */
+  --sanity: oklch(0.62 0.13 300);        /* roxo místico */
+  --amarelo: oklch(0.8 0.12 85);         /* dourado quente = accent (corrige bug das classes amarelo) */
+
+  /* Chuva rúnica (tela de abertura) — verde-musgo espectral */
+  --runa: oklch(0.72 0.13 152);          /* rastro: verde-musgo */
+  --runa-cabeca: oklch(0.9 0.1 148);     /* cabeça: verde-pálido brilhante */
+
+  /* === MAPEAMENTO TOKENS LEGADOS (PT) → oklch === */
+  /* Usados extensivamente no código: musgo, musgo-claro, sangue, pergaminho, borda, superficie, amarelo */
+  --musgo: var(--secondary);               /* musgo = secondary */
+  --musgo-claro: var(--secondary-foreground); /* musgo-claro = secondary-foreground */
+  --sangue: var(--vitality);               /* sangue = vitality (vermelho) */
+  --pergaminho: var(--foreground);         /* pergaminho = foreground (texto principal) */
+  --borda: var(--border);                  /* borda = border */
+  --superficie: oklch(0.15 0.014 162 / 0.72); /* superficie = glass-panel bg */
+}
+
+/* ==========================================================================
+   BASE
+   ========================================================================== */
+
+* {
+  border-color: var(--border);
+  outline-color: var(--ring);
+}
+
+html {
+  background-color: var(--background);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans), Arial, Helvetica, sans-serif;
 }
 
-/* Dark Reader compatible: use transparent bg so extensions don't override */
-html {
-  background-color: var(--background);
+/* ==========================================================================
+   GLASS PANEL — painel de vidro com backdrop-blur
+   ========================================================================== */
+
+.glass-panel {
+  position: relative;
+  background: var(--superficie);
+  border: 1px solid oklch(0.9 0.035 85 / 0.08);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+/* ==========================================================================
+   NATURE BACKGROUND — Witchcraft/Nature/Dark Fantasy Ambient Theme
+   (portado do AmbientBackground do Grimório: esporos tricoloridos,
+    glows respirando, veias pulsantes com veins.png)
+   ========================================================================== */
+
+/* Container: fixed, pointer-events-none, behind all content */
+.nature-bg {
+  position: fixed;
+  inset: 0;
+  z-index: -10;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/* Respect prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  .nature-bg__gradient,
+  .nature-bg__apothecary,
+  .nature-bg__mist,
+  .nature-bg__particle,
+  .nature-bg__veins,
+  .nature-bg__veins-glow,
+  .ambient-breath,
+  .ambient-breath-alt,
+  .cracks-pulse,
+  .cracks-pulse-alt,
+  .spore {
+    animation: none !important;
+    transition: none !important;
+  }
+  .spore {
+    display: none;
+  }
+}
+
+/* Base ambient gradient — deep forest greens, earth tones, subtle moss glow */
+.nature-bg__gradient {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 80% 60% at 20% 10%, rgba(76, 122, 92, 0.08) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 80% at 80% 90%, rgba(38, 48, 41, 0.12) 0%, transparent 55%),
+    radial-gradient(ellipse 50% 50% at 50% 50%, rgba(16, 21, 18, 0.15) 0%, transparent 70%),
+    linear-gradient(180deg, var(--background) 0%, #0a0d0b 50%, var(--background) 100%);
+  animation: nature-bg__breathe 24s ease-in-out infinite;
+  will-change: opacity, filter;
+}
+
+/* Subtle breathing mist overlay */
+.nature-bg__mist {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 100% 100% at 50% 0%, rgba(76, 122, 92, 0.03) 0%, transparent 50%),
+    radial-gradient(ellipse 80% 60% at 30% 100%, rgba(127, 174, 142, 0.02) 0%, transparent 45%);
+  opacity: 0.6;
+  animation: nature-bg__mist-pulse 18s ease-in-out infinite;
+  will-change: opacity;
+}
+
+/* Ambient mist glow variants — os gradientes vivem aqui (não em style inline)
+   para que extensões dark-mode (Dark Reader) não os mutem e quebrem a hidratação */
+.nature-bg__mist--moss {
+  background: radial-gradient(circle at center, oklch(0.26 0.04 150 / 0.35) 0%, transparent 55%);
+}
+
+.nature-bg__mist--ember {
+  background: radial-gradient(circle at center, oklch(0.35 0.04 70 / 0.08) 0%, transparent 55%);
+}
+
+/* Veins / cracks texture (from veins.png) */
+.nature-bg__veins {
+  position: absolute;
+  inset: 0;
+  background: url('/images/veins.png') center bottom / cover no-repeat;
+  mix-blend-mode: screen;
+  opacity: 0.1;
+}
+
+.nature-bg__veins-glow {
+  position: absolute;
+  inset: 0;
+  background: url('/images/veins.png') center bottom / cover no-repeat;
+  mix-blend-mode: screen;
+  opacity: 0;
+}
+
+.nature-bg__veins-glow--1 {
+  animation: crack-pulse 10s ease-in-out infinite;
+}
+
+.nature-bg__veins-glow--2 {
+  animation: crack-pulse 13s ease-in-out -6s infinite;
+}
+
+/* Veias: máscaras direcionais dos glows (movidas de style inline para cá) */
+.nature-bg__veins-glow--left {
+  mask-image: linear-gradient(90deg, black 35%, transparent 55%);
+  -webkit-mask-image: linear-gradient(90deg, black 35%, transparent 55%);
+}
+
+.nature-bg__veins-glow--right {
+  mask-image: linear-gradient(270deg, black 45%, transparent 65%);
+  -webkit-mask-image: linear-gradient(270deg, black 45%, transparent 65%);
+}
+
+/* Fundo da botica (apothecary.png) com fade vertical — só opacity/transform, GPU-friendly */
+.nature-bg__apothecary {
+  position: absolute;
+  background: url('/images/apothecary.png') center / cover no-repeat;
+  opacity: 0.15;
+  mask-image: linear-gradient(to bottom, black 20%, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, black 20%, transparent);
+  will-change: opacity;
+  animation: nature-bg__apothecary-breathe 24s ease-in-out infinite;
+}
+
+@keyframes nature-bg__apothecary-breathe {
+  0%,
+  100% {
+    opacity: 0.12;
+  }
+  50% {
+    opacity: 0.18;
+  }
+}
+
+/* Vinheta — escurece as bordas (clima de horror/natureza) */
+.nature-bg__vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 40%, oklch(0.08 0.01 165 / 0.85) 100%);
+}
+
+/* Floating spore particles (tricolor: vitality, seiva, sanity) */
+.nature-bg__particles {
+  position: absolute;
+  inset: 0;
+}
+
+.nature-bg__particle {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 30%, var(--particle-color) 0%, transparent 70%);
+  left: var(--x);
+  top: 105%;
+  width: var(--size);
+  height: var(--size);
+  opacity: 0;
+  will-change: transform, opacity;
+  animation:
+    nature-bg__drift var(--duration) linear infinite,
+    nature-bg__fade var(--duration) ease-in-out infinite;
+  animation-delay: var(--delay);
+}
+
+/* Keyframes: slow vertical drift with slight horizontal sway */
+@keyframes nature-bg__drift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  25% {
+    transform: translate3d(var(--drift-x, 15px), -25vh, 0) scale(1.05);
+  }
+  50% {
+    transform: translate3d(var(--drift-x-2, -10px), -50vh, 0) scale(0.95);
+  }
+  75% {
+    transform: translate3d(var(--drift-x-3, 8px), -75vh, 0) scale(1.02);
+  }
+  100% {
+    transform: translate3d(0, -100vh, 0) scale(1);
+  }
+}
+
+/* Keyframes: fade in/out during drift */
+@keyframes nature-bg__fade {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  15%,
+  85% {
+    opacity: var(--opacity);
+  }
+}
+
+/* Keyframes: subtle ambient gradient breathing */
+@keyframes nature-bg__breathe {
+  0%,
+  100% {
+    filter: brightness(1) saturate(1);
+    opacity: 1;
+  }
+  50% {
+    filter: brightness(1.04) saturate(1.12);
+    opacity: 0.95;
+  }
+}
+
+/* Keyframes: mist pulse */
+@keyframes nature-bg__mist-pulse {
+  0%,
+  100% {
+    opacity: 0.5;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.75;
+    transform: scale(1.02);
+  }
+}
+
+/* Keyframes: vein/crack pulse */
+@keyframes crack-pulse {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  40% {
+    opacity: 0.5;
+  }
+  55% {
+    opacity: 0.3;
+  }
+  65% {
+    opacity: 0.45;
+  }
+}
+
+/* ==========================================================================
+   RUNIC RAIN — chuva de runas estilo "Matrix" da tela de abertura
+   (futhorc anglo-saxão caindo em verde-musgo espectral; canvas único,
+    desenhado pelo <RunicRain/>; cores vindas de --runa / --runa-cabeca)
+   ========================================================================== */
+
+/* Container: fixed, atrás do conteúdo (mas acima do NatureBackground, z -10) */
+.runic-rain {
+  position: fixed;
+  inset: 0;
+  z-index: -5;
+  pointer-events: none;
+  overflow: hidden;
+  /* Sutil: texto e botões continuam com contraste alto */
+  opacity: 0.5;
+  /* Névoa superior: as colunas "nascem" suavemente no topo */
+  mask-image: linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 12%, black 88%, transparent 100%);
+}
+
+.runic-rain__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* prefers-reduced-motion: o laço JS já não roda; aqui garantimos também
+   que nenhuma animação/transição CSS residual exista neste elemento. */
+@media (prefers-reduced-motion: reduce) {
+  .runic-rain,
+  .runic-rain__canvas {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ==========================================================================
+   AMBIENT BACKGROUND COMPAT — classes usadas pelo AmbientBackground original
+   (mantidas para o caso de componentes legados as usarem)
+   ========================================================================== */
+
+@keyframes spore-rise {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.6);
+    opacity: 0;
+  }
+  15% {
+    opacity: var(--spore-opacity, 0.7);
+  }
+  50% {
+    transform: translate3d(var(--spore-drift, 20px), -55vh, 0) scale(1);
+    opacity: calc(var(--spore-opacity, 0.7) * 0.5);
+  }
+  85% {
+    opacity: var(--spore-opacity, 0.7);
+  }
+  100% {
+    transform: translate3d(calc(var(--spore-drift, 20px) * -0.5), -110vh, 0)
+      scale(0.7);
+    opacity: 0;
+  }
+}
+
+@keyframes ambient-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 0.9;
+  }
+}
+
+.spores {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.spore {
+  position: absolute;
+  bottom: -2vh;
+  left: var(--spore-x);
+  width: var(--spore-size);
+  height: var(--spore-size);
+  border-radius: 9999px;
+  background: radial-gradient(circle, var(--spore-color) 0%, transparent 70%);
+  will-change: transform, opacity;
+  animation: spore-rise var(--spore-duration) linear var(--spore-delay) infinite;
+  opacity: 0;
+}
+
+.ambient-breath {
+  will-change: transform, opacity;
+  animation: ambient-breathe 14s ease-in-out infinite;
+}
+
+.ambient-breath-alt {
+  will-change: transform, opacity;
+  animation: ambient-breathe 19s ease-in-out -6s infinite;
+}
+
+.cracks {
+  position: absolute;
+  inset: 0;
+  background: url('/images/veins.png') center bottom / cover no-repeat;
+  mix-blend-mode: screen;
+}
+
+.cracks-glow {
+  opacity: 0;
+}
+
+.cracks-pulse {
+  will-change: opacity;
+  animation: crack-pulse 10s ease-in-out infinite;
+}
+
+.cracks-pulse-alt {
+  will-change: opacity;
+  animation: crack-pulse 13s ease-in-out -6s infinite;
+}
+
+/* ==========================================================================
+   TAB BANNER — full-bleed image banner per tab
+   ========================================================================== */
+
+.tab-banner {
+  position: relative;
+  height: 11rem; /* h-44 */
+  border-radius: var(--radius-lg);
+  border: 1px solid oklch(0.9 0.035 85 / 0.1);
+  overflow: hidden;
+}
+
+@media (min-width: 768px) {
+  .tab-banner {
+    height: 15rem; /* md:h-60 */
+  }
+}
+
+.tab-banner__image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: var(--banner-position, center);
+}
+
+.tab-banner__overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, var(--background), oklch(0.9 0.035 85 / 0.4), transparent);
+}
+
+.tab-banner__caption {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 1.25rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+@media (min-width: 768px) {
+  .tab-banner__caption {
+    padding: 1.5rem;
+  }
+}
+
+.tab-banner__title {
+  font-family: var(--font-display);
+  font-size: 1.5rem; /* text-2xl */
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--foreground);
+}
+
+@media (min-width: 768px) {
+  .tab-banner__title {
+    font-size: 1.875rem; /* md:text-3xl */
+  }
+}
+
+.tab-banner__text {
+  font-size: 0.875rem; /* text-sm */
+  color: oklch(0.9 0.035 85 / 0.75);
+  text-wrap: pretty;
+}
+
+/* ==========================================================================
+   SHEET TABS — accessible tablist with keyboard navigation
+   ========================================================================== */
+
+.sheet-tabs__list {
+  display: flex;
+  gap: 1.5rem;
+  overflow-x: auto;
+  border-bottom: 1px solid oklch(0.9 0.035 85 / 0.1);
+  padding: 0 1rem;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  background: oklch(0.14 0.018 190 / 0.85);
+  scrollbar-width: none;
+}
+
+.sheet-tabs__list::-webkit-scrollbar {
+  display: none;
+}
+
+.sheet-tabs__tab {
+  position: relative;
+  flex-shrink: 0;
+  padding: 0.875rem 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+  transition: color 0.2s;
+}
+
+.sheet-tabs__tab:hover {
+  color: var(--foreground);
+}
+
+.sheet-tabs__tab[aria-selected="true"] {
+  color: var(--foreground);
+}
+
+.sheet-tabs__tab::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--primary);
+  transform-origin: left;
+  transform: scaleX(0);
+  transition: transform 0.3s;
+}
+
+.sheet-tabs__tab[aria-selected="true"]::after {
+  transform: scaleX(1);
+}
+
+.sheet-tabs__tab:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.sheet-tabs__panel {
+  animation: fade-in 0.3s ease-out;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ==========================================================================
+   RESOURCE BARS — vitalidade, seiva, sanidade
+   ========================================================================== */
+
+.resource-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.resource-bar__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.resource-bar__label {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.resource-bar__value {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 3.5rem;
+  text-align: center;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.resource-bar__value-current {
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.resource-bar__track {
+  height: 0.25rem; /* h-1 */
+  border-radius: 9999px;
+  background: oklch(0.9 0.035 85 / 0.1);
+  overflow: hidden;
+}
+
+.resource-bar__fill {
+  height: 100%;
+  width: 100%;
+  border-radius: 9999px;
+  transform-origin: left;
+  transform: scaleX(0);
+  transition: transform 0.3s ease-out;
+}
+
+.resource-bar__fill--vitality {
+  background: var(--vitality);
+}
+
+.resource-bar__fill--seiva {
+  background: var(--seiva);
+}
+
+.resource-bar__fill--sanity {
+  background: var(--sanity);
+}
+
+/* Step buttons for resource bars */
+.resource-bar__step-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem; /* size-8 */
+  height: 2rem;
+  border-radius: calc(var(--radius) * 0.6);
+  color: var(--muted);
+  transition: color 0.15s, background-color 0.15s, transform 0.15s;
+}
+
+.resource-bar__step-btn:hover:not(:disabled) {
+  background: oklch(0.9 0.035 85 / 0.05);
+  color: var(--foreground);
+}
+
+.resource-bar__step-btn:active:not(:disabled) {
+  transform: scale(0.9);
+}
+
+.resource-bar__step-btn:disabled {
+  opacity: 0.3;
+}
+
+.resource-bar__step-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   CHARACTER HEADER — portrait + name + class + affinities
+   ========================================================================== */
+
+.character-header {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  border-bottom: 1px solid oklch(0.9 0.035 85 / 0.1);
+  padding-bottom: 2rem;
+}
+
+@media (min-width: 640px) {
+  .character-header {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+  }
+}
+
+.character-header__portrait {
+  position: relative;
+  width: 6rem; /* size-24 */
+  height: 6rem;
+  flex-shrink: 0;
+}
+
+@media (min-width: 768px) {
+  .character-header__portrait {
+    width: 7rem; /* md:size-28 */
+    height: 7rem;
+  }
+}
+
+.character-header__portrait-ring {
+  position: absolute;
+  inset: -0.5rem;
+  border-radius: 50%;
+  border: 1px solid oklch(0.8 0.12 85 / 0.3);
+}
+
+.character-header__portrait-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 1px solid oklch(0.84 0.17 128 / 0.7);
+  overflow: hidden;
+}
+
+.character-header__portrait-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 40%;
+  transform: scale(1.35);
+}
+
+.character-header__portrait-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: oklch(0.23 0.03 155 / 0.1);
+  color: var(--secondary-foreground);
+  font-family: var(--font-display);
+  font-size: 1.875rem; /* text-3xl */
+  font-weight: 600;
+}
+
+@media (min-width: 768px) {
+  .character-header__portrait-fallback {
+    font-size: 2.25rem; /* md:text-4xl */
+  }
+}
+
+.character-header__info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.character-header__class-level {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.character-header__name {
+  font-family: var(--font-display);
+  font-size: 1.5rem; /* text-2xl */
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (min-width: 768px) {
+  .character-header__name {
+    font-size: 1.875rem; /* md:text-3xl */
+  }
+}
+
+.character-header__affinities {
+  font-size: 0.875rem;
+  color: oklch(0.84 0.17 128 / 0.9);
+}
+
+.character-header__derived {
+  display: flex;
+  gap: 2rem;
+}
+
+.character-header__derived-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.character-header__derived-label {
+  font-size: 0.75rem; /* text-xs */
+  color: var(--muted);
+}
+
+.character-header__derived-value {
+  font-size: 1.25rem; /* text-xl */
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+}
+
+/* ==========================================================================
+   PANEL — glass panel wrapper
+   ========================================================================== */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  border-radius: var(--radius-lg);
+  padding: 1.25rem; /* p-5 */
+}
+
+@media (min-width: 768px) {
+  .panel {
+    padding: 1.5rem; /* md:p-6 */
+  }
+}
+
+.panel__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.panel__title {
+  font-family: var(--font-display);
+  font-size: 1rem; /* text-base */
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+/* ==========================================================================
+   UTILITIES
+   ========================================================================== */
+
+.text-balance {
+  text-wrap: balance;
+}
+
+.text-pretty {
+  text-wrap: pretty;
+}
+
+/* Badge/pill styles (used for distribution, conditions, etc.) */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.125rem 0.75rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.badge--success {
+  border: 1px solid oklch(0.23 0.03 155 / 0.5);
+  background: oklch(0.23 0.03 155 / 0.1);
+  color: oklch(0.7 0.14 148);
+}
+
+.badge--warning {
+  border: 1px solid oklch(0.8 0.12 85 / 0.4);
+  background: oklch(0.8 0.12 85 / 0.2);
+  color: oklch(0.8 0.12 85);
+}
+
+.badge--danger {
+  border: 1px solid oklch(0.6 0.2 25 / 0.5);
+  background: oklch(0.6 0.2 25 / 0.1);
+  color: oklch(0.6 0.2 25);
+}
+
+.badge--neutral {
+  border: 1px solid var(--border);
+  background: oklch(0.9 0.035 85 / 0.04);
+  color: var(--muted);
+}
+
+/* Alert/banner styles */
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border-radius: var(--radius);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.alert--info {
+  border: 1px solid oklch(0.23 0.03 155 / 0.6);
+  background: oklch(0.23 0.03 155 / 0.1);
+  color: oklch(0.7 0.14 148);
+}
+
+.alert--warning {
+  border: 1px solid oklch(0.8 0.12 85 / 0.4);
+  background: oklch(0.8 0.12 85 / 0.05);
+  color: oklch(0.8 0.12 85);
+}
+
+.alert--danger {
+  border: 1px solid oklch(0.6 0.2 25 / 0.4);
+  background: oklch(0.6 0.2 25 / 0.1);
+  color: oklch(0.6 0.2 25);
+}
+
+.alert--success {
+  border: 1px solid oklch(0.23 0.03 155 / 0.4);
+  background: oklch(0.23 0.03 155 / 0.1);
+  color: oklch(0.7 0.14 148);
+}
+
+/* Input/Select/Button base styles (used across fichas) */
+.input-base {
+  width: 100%;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--background);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  color: var(--foreground);
+  transition: border-color 0.15s;
+}
+
+.input-base::placeholder {
+  color: oklch(0.68 0.03 100 / 0.5);
+}
+
+.input-base:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+.select-base {
+  @extend .input-base;
+}
+
+.btn-base {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: var(--radius);
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.btn-primary {
+  @extend .btn-base;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.btn-primary:hover {
+  background: oklch(0.78 0.16 128);
+}
+
+.btn-secondary {
+  @extend .btn-base;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--foreground);
+}
+
+.btn-secondary:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.btn-danger {
+  @extend .btn-base;
+  border: 1px solid oklch(0.6 0.2 25 / 0.3);
+  background: transparent;
+  color: oklch(0.6 0.2 25);
+}
+
+.btn-danger:hover {
+  background: oklch(0.6 0.2 25 / 0.1);
+}
+
+/* ==========================================================================
+   SHEET LAYOUT — Cthulhu/CRIS inspired character sheet
+   ========================================================================== */
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 1rem 2rem;
+}
+
+@media (min-width: 768px) {
+  .sheet {
+    padding: 0 1.5rem 3rem;
+  }
+}
+
+.sheet__header {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.5rem;
+  align-items: start;
+}
+
+@media (min-width: 640px) {
+  .sheet__header {
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+  }
+}
+
+.sheet__header-portrait {
+  position: relative;
+  width: 7rem;
+  height: 7rem;
+  flex-shrink: 0;
+}
+
+@media (min-width: 768px) {
+  .sheet__header-portrait {
+    width: 8rem;
+    height: 8rem;
+  }
+}
+
+.sheet__header-portrait-ring {
+  position: absolute;
+  inset: -0.5rem;
+  border-radius: 50%;
+  border: 1px solid oklch(0.8 0.12 85 / 0.3);
+}
+
+.sheet__header-portrait-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 2px solid var(--primary);
+  overflow: hidden;
+  background: var(--superficie);
+}
+
+.sheet__header-portrait-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 35%;
+}
+
+.sheet__header-portrait-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: oklch(0.23 0.03 155 / 0.15);
+  color: var(--secondary-foreground);
+  font-family: var(--font-display);
+  font-size: 2.5rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.sheet__header-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.sheet__header-name {
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (min-width: 768px) {
+  .sheet__header-name {
+    font-size: 2.25rem;
+  }
+}
+
+.sheet__header-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.sheet__header-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.sheet__header-meta-label {
+  color: var(--muted);
+}
+
+.sheet__header-meta-value {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.sheet__header-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: flex-end;
+}
+
+@media (min-width: 640px) {
+  .sheet__header-actions {
+    flex-direction: row;
+  }
+}
+
+.sheet__header-status {
+  display: flex;
+  gap: 0.75rem;
+}
+
+/* Status/Resource bars — Cthulhu/CRIS style */
+.status-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 140px;
+  max-width: 200px;
+}
+
+.status-bar__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.status-bar__label {
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.status-bar__value {
+  display: flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.875rem;
+}
+
+.status-bar__value-current {
+  font-weight: 700;
+  font-size: 1.125rem;
+  color: var(--foreground);
+}
+
+.status-bar__value-max {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.status-bar__track {
+  height: 0.5rem;
+  border-radius: 9999px;
+  background: oklch(0.9 0.035 85 / 0.08);
+  overflow: hidden;
+  position: relative;
+}
+
+.status-bar__track--tall {
+  height: 0.75rem;
+}
+
+/* Variante larga — para o resumo sempre visível no topo da ficha */
+.status-bar--wide {
+  min-width: 0;
+  max-width: none;
+}
+
+.status-bar__fill {
+  height: 100%;
+  border-radius: 9999px;
+  transform-origin: left;
+  transition: width 0.25s ease-out;
+}
+
+.status-bar__fill--vitality {
+  background: linear-gradient(90deg, var(--vitality), oklch(0.55 0.22 22));
+}
+
+.status-bar__fill--seiva {
+  background: linear-gradient(90deg, var(--seiva), oklch(0.75 0.16 128));
+}
+
+.status-bar__fill--sanity {
+  background: linear-gradient(90deg, var(--sanity), oklch(0.55 0.15 300));
+}
+
+.status-bar__fill--desgaste {
+  background: linear-gradient(90deg, var(--amarelo), oklch(0.7 0.14 85));
+}
+
+.status-bar__controls {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.status-bar__btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--muted);
+  font-size: 1rem;
+  font-weight: 600;
+  transition: all 0.15s ease;
+}
+
+.status-bar__btn:hover:not(:disabled) {
+  background: var(--superficie);
+  color: var(--foreground);
+  border-color: var(--primary);
+}
+
+.status-bar__btn:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.status-bar__btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.status-bar__btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Skills grid layout */
+.skills-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+}
+
+@media (min-width: 640px) {
+  .skills-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 1024px) {
+  .skills-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.skill-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--superficie);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.skill-card:hover {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary) inset;
+}
+
+.skill-card--favored {
+  border-color: var(--sangue);
+  background: oklch(0.6 0.2 25 / 0.04);
+}
+
+.skill-card__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.skill-card__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--foreground);
+  font-size: 0.875rem;
+  line-height: 1.3;
+}
+
+.skill-card__favored {
+  flex-shrink: 0;
+  font-size: 0.625rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 0.125rem 0.5rem;
+  border-radius: 9999px;
+  border: 1px solid var(--sangue);
+  background: oklch(0.6 0.2 25 / 0.1);
+  color: var(--sangue);
+  white-space: nowrap;
+}
+
+.skill-card__attribute {
+  flex-shrink: 0;
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  padding: 0.125rem 0.375rem;
+  border-radius: var(--radius-sm);
+  background: oklch(0.9 0.035 85 / 0.05);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.skill-card__calculation {
+  font-size: 0.75rem;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+
+.skill-card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.skill-card__total {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--foreground);
+  line-height: 1;
+}
+
+.skill-card__bonus-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.skill-card__btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--muted);
+  font-size: 1rem;
+  font-weight: 600;
+  transition: all 0.15s ease;
+}
+
+.skill-card__btn:hover:not(:disabled) {
+  background: var(--superficie);
+  color: var(--foreground);
+  border-color: var(--primary);
+}
+
+.skill-card__btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.skill-card__bonus-label {
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  padding: 0.125rem 0.375rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: oklch(0.9 0.035 85 / 0.03);
+  white-space: nowrap;
+}
+
+/* Ritual card — compact for fast access */
+.ritual-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--superficie);
+  transition: border-color 0.15s;
+}
+
+.ritual-card:hover {
+  border-color: var(--primary);
+}
+
+.ritual-card--used {
+  border-color: var(--amarelo);
+  background: oklch(0.8 0.12 85 / 0.04);
+}
+
+.ritual-card--other-tradition {
+  opacity: 0.7;
+}
+
+.ritual-card__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.ritual-card__name {
+  font-weight: 600;
+  color: var(--foreground);
+  font-size: 0.875rem;
+  flex: 1;
+  min-width: 120px;
+}
+
+.ritual-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  font-size: 0.6875rem;
+}
+
+.ritual-card__meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.375rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: oklch(0.9 0.035 85 / 0.03);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.ritual-card__meta-item--cost {
+  border-color: var(--primary);
+  background: oklch(0.84 0.17 128 / 0.08);
+  color: var(--primary);
+}
+
+.ritual-card__meta-item--used {
+  border-color: var(--amarelo);
+  background: oklch(0.8 0.12 85 / 0.1);
+  color: var(--amarelo);
+}
+
+.ritual-card__effect {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--foreground);
+}
+
+.ritual-card__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.ritual-card__conjure-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+  transition: all 0.15s ease;
+}
+
+.ritual-card__conjure-btn--ready {
+  border: 1px solid var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.ritual-card__conjure-btn--ready:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.ritual-card__conjure-btn--unavailable {
+  border: 1px solid var(--sangue);
+  background: transparent;
+  color: var(--sangue);
+}
+
+.ritual-card__conjure-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ritual-card__used-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.6875rem;
+  color: var(--muted);
+}
+
+/* Panel variants */
+.panel--compact {
+  padding: 1rem;
+  gap: 0.75rem;
+}
+
+.panel__divider {
+  height: 1px;
+  background: var(--border);
+  margin: 0.25rem 0;
+}
+
+/* Attribute chips (for Personagem tab) */
+.attribute-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--superficie);
+  min-width: 80px;
+}
+
+.attribute-chip__label {
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.attribute-chip__value {
+  font-family: var(--font-display);
+  font-size: 2.5rem;
+  font-weight: 700;
+  color: var(--foreground);
+  line-height: 1;
+}
+
+.attribute-chip__controls {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-top: 0.25rem;
+}
+
+.attribute-chip__btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--muted);
+  font-size: 1rem;
+  font-weight: 600;
+  transition: all 0.15s ease;
+}
+
+.attribute-chip__btn:hover:not(:disabled) {
+  background: var(--superficie);
+  color: var(--foreground);
+  border-color: var(--primary);
+}
+
+.attribute-chip__btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.attribute-chip__status {
+  font-size: 0.6875rem;
+  color: var(--muted);
+  text-align: center;
+  margin-top: 0.375rem;
+}
+
+/* Section header */
+.section-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.section-header__title {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.section-header__subtitle {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.section-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+/* ==========================================================================
+   DARK READER COMPATIBLE
+   ========================================================================== */
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: dark;
+  }
 }

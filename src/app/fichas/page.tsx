@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth/react";
 import { useFichas } from "@/lib/fichas/react";
 import { ROTULO_CLASSE, CLASSES, type Classe } from "@/domain/ficha";
+import { RunicRain } from "@/components/ui/runic-rain";
 
 /**
  * Página principal de fichas.
@@ -75,27 +76,32 @@ export default function FichasPage() {
 
   return (
     <main className="flex min-h-screen flex-1 flex-col items-center justify-center px-4">
-      <h1 className="font-display text-5xl font-semibold tracking-wide text-pergaminho">
-        Minhas Fichas
+      {/* Chuva rúnica decorativa — fixed, pointer-events-none, atrás do conteúdo */}
+      <RunicRain />
+      <h1 className="font-display text-5xl font-semibold tracking-wide text-foreground">
+        Eclipse RPG
       </h1>
+      <p className="mt-2 text-sm text-muted">Minhas Fichas</p>
 
       <div className="w-full max-w-sm space-y-8">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-borda pb-4">
-          <span className="text-sm text-muted">
-            Conectado como <span className="font-medium text-musgo-claro">@{sessao?.username}</span>
-          </span>
-          <button
-            onClick={aoLogar}
-            className="rounded border border-borda px-3 py-1.5 text-xs text-muted transition-colors hover:border-musgo hover:text-musgo"
-          >
-            Sair
-          </button>
+        {/* Header — glass panel */}
+        <div className="glass-panel rounded-xl p-4 border-b border-borda">
+          <div className="flex items-center justify-between">
+            <span className="text-sm text-muted">
+              Conectado como <span className="font-medium text-secondary-foreground">@{sessao?.username}</span>
+            </span>
+            <button
+              onClick={aoLogar}
+              className="rounded border border-borda px-3 py-1.5 text-xs text-muted transition-colors hover:border-secondary hover:text-secondary-foreground"
+            >
+              Sair
+            </button>
+          </div>
         </div>
 
         {/* Lista de fichas */}
-        <div>
-          <h2 className="text-lg font-semibold mb-4">Fichas criadas</h2>
+        <div className="glass-panel rounded-xl p-4 space-y-4">
+          <h2 className="text-lg font-semibold text-foreground">Fichas criadas</h2>
           {carregando ? (
             <p className="text-sm text-muted">Carregando fichas…</p>
           ) : fichas.length > 0 ? (
@@ -103,12 +109,12 @@ export default function FichasPage() {
               {fichas.map((f) => (
                 <li
                   key={f.id}
-                  className="flex flex-col gap-3 rounded border border-borda bg-superficie p-3 shadow-sm shadow-black/10 cursor-pointer transition-colors hover:border-musgo/50"
+                  className="flex flex-col gap-3 rounded border border-borda bg-background p-3 shadow-sm shadow-black/10 cursor-pointer transition-colors hover:border-secondary/50"
                   onClick={() => router.push(`/fichas/${f.id}`)}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex flex-col gap-1 flex-1 min-w-0">
-                      <span className="font-semibold text-musgo-claro truncate">{f.nome}</span>
+                      <span className="font-semibold text-secondary-foreground truncate">{f.nome}</span>
                       <span className="text-xs text-muted">
                         {(f.classe ? ROTULO_CLASSE[f.classe] : "Sem classe")} · 
                         Vitalidade: {f.statusAtuais?.vitalidade ?? 0} · 
@@ -138,12 +144,12 @@ export default function FichasPage() {
           )}
         </div>
 
-        {/* Formulário de criação */}
-        <form onSubmit={aoCriar} className="rounded-lg border border-borda bg-superficie p-4 shadow-lg shadow-black/20">
+        {/* Formulário de criação — glass panel */}
+        <form onSubmit={aoCriar} className="glass-panel rounded-xl p-4">
           <button
             type="button"
             onClick={() => setModoCriar((aberto) => !aberto)}
-            className={`mb-4 w-full text-left text-sm text-musgo-claro hover:underline ${modoCriar ? "hidden" : ""}`}
+            className={`mb-4 w-full text-left text-sm text-secondary-foreground hover:underline ${modoCriar ? "hidden" : ""}`}
           >
             + Criar nova ficha
           </button>
@@ -158,7 +164,7 @@ export default function FichasPage() {
                   required
                   maxLength={40}
                   placeholder="Corvo da Nevoa"
-                  className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted/50 focus:border-musgo focus:outline-none"
+                  className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted/50 focus:border-primary focus:outline-none"
                 />
               </label>
 
@@ -168,19 +174,19 @@ export default function FichasPage() {
                   value={classe ?? ""}
                   onChange={(e) => setClasse((e.target.value || null) as Classe | null)}
                   disabled={carregando || salvando}
-                  className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-sm text-foreground focus:border-musgo focus:outline-none"
+                  className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
                 >
                   <option value="">Nenhuma</option>
                   <optgroup label="Bruxarias">
                     {classesBruxarias.map((c) => (
-                      <option key={c} value={c} className="text-musgo-claro">
+                      <option key={c} value={c} className="text-secondary-foreground">
                         {ROTULO_CLASSE[c]}
                       </option>
                     ))}
                   </optgroup>
                   <optgroup label="Ciganas">
                     {classesCiganas.map((c) => (
-                      <option key={c} value={c} className="text-musgo-claro">
+                      <option key={c} value={c} className="text-secondary-foreground">
                         {ROTULO_CLASSE[c]}
                       </option>
                     ))}
@@ -192,7 +198,7 @@ export default function FichasPage() {
                 <button
                   type="submit"
                   disabled={carregando || salvando}
-                  className="rounded bg-musgo px-4 py-2 text-sm font-medium text-pergaminho transition-colors hover:bg-musgo-claro hover:text-background disabled:cursor-wait disabled:opacity-60"
+                  className="rounded bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-wait disabled:opacity-60"
                 >
                   {salvando ? "Criando..." : "Criar ficha"}
                 </button>
@@ -200,7 +206,7 @@ export default function FichasPage() {
                   type="button"
                   onClick={aoCancelar}
                   disabled={carregando || salvando}
-                  className="rounded border border-borda px-3 py-2 text-xs text-muted transition-colors hover:border-musgo hover:text-musgo disabled:opacity-60"
+                  className="rounded border border-borda px-3 py-2 text-xs text-muted transition-colors hover:border-secondary hover:text-secondary-foreground disabled:opacity-60"
                 >
                   Cancelar
                 </button>

@@ -77,14 +77,14 @@ export function periciasIniciais(): Pericia[] {
 
 /** Perícia favorecida de cada classe (destaque visual). */
 export const PERICIA_FAVORECIDA: Record<Classe, string> = {
-  "bruxaria-natural": "sobrevivencia",
+  "bruxaria-natural": "herbalismo",
   "bruxaria-cosmica": "ocultismo",
-  "bruxaria-domestica": "profissao",
-  "bruxaria-elemental": "intuicao",
+  "bruxaria-domestica": "medicina",
+  "bruxaria-elemental": "sobrevivencia",
   "bruxaria-caos": "enganacao",
-  "cigana-natural": "intuicao",
-  "cigana-elemental": "acrobacia",
-  "cigana-caos": "furtividade",
+  "cigana-natural": "sobrevivencia",
+  "cigana-elemental": "percepcao",
+  "cigana-caos": "intuicao",
 };
 
 /** Normaliza qualquer número para um bônus válido (0–2). */

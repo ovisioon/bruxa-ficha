@@ -26,11 +26,16 @@ import { fichaConverter } from "@/lib/firestore/converters";
 import type { Atributos } from "@/domain/atributos";
 import type { Ficha, StatusAtuais } from "@/domain/ficha";
 import { periciasIniciais } from "@/domain/pericias";
-import { SALDO_INICIAL_UM } from "@/domain/equipamentos";
+import { SALDO_INICIAL_LT } from "@/domain/equipamentos";
 import { PROVISOES_INICIAIS } from "@/domain/sobrevivencia";
 import { condicoesIniciais } from "@/domain/condicoes";
 import { rituaisIniciais } from "@/domain/rituais";
+import { piInicial } from "@/domain/investigacao";
+import { SINAIS_MATA_INICIAIS } from "@/domain/sobrevivencia";
+import { ESTADO_ALQUIMIA_INICIAL } from "@/domain/alquimia";
+import { ESTADO_SUCATA_INICIAL } from "@/domain/sucata";
 import type { CriarFichaInput, FichasRepository } from "./types";
+import { aplicarBonusClasse } from "@/domain/classes";
 
 /** Erro padronizado do repositório. */
 export class FirestoreRepositoryError extends Error {
@@ -116,14 +121,19 @@ export function createFirestoreFichasRepository(): FichasRepository {
         const colRef = fichasCol(db, input.usuarioId).withConverter(fichaConverter);
 
         const agora = new Date().toISOString();
+        let attrs = { ...ATRIBUTOS_ZERO };
+        attrs = aplicarBonusClasse(attrs, input.classe ?? null);
+        const statusMax = { ...STATUS_ZERO, seiva: 3 };
+
         const novaFicha: Omit<Ficha, "id"> = {
           usuarioId: input.usuarioId,
           nome: input.nome,
           classe: input.classe ?? null,
+          afinidadeElemental: null,
           retrato: null,
-          um: SALDO_INICIAL_UM,
-          atributos: { ...ATRIBUTOS_ZERO },
-          statusAtuais: { ...STATUS_ZERO },
+          lt: SALDO_INICIAL_LT,
+          atributos: attrs,
+          statusAtuais: { ...statusMax },
           cansaco: 0,
           provisoes: PROVISOES_INICIAIS,
           pericias: periciasIniciais(),
@@ -131,6 +141,10 @@ export function createFirestoreFichasRepository(): FichasRepository {
           sobrevivencia: [],
           condicoes: condicoesIniciais(),
           rituais: rituaisIniciais(input.classe ?? null),
+          investigacao: piInicial(),
+          sinaisMata: SINAIS_MATA_INICIAIS,
+          alquimia: ESTADO_ALQUIMIA_INICIAL,
+          sucata: ESTADO_SUCATA_INICIAL,
           criadaEm: agora,
           atualizadaEm: agora,
         };

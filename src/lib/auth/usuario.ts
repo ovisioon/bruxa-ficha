@@ -8,7 +8,7 @@
  */
 
 /** Domínio reservado da aplicação — nunca recebe e-mails reais. */
-export const DOMINIO_INTERNO = "ficha-bruxaria.com";
+export const DOMINIO_INTERNO = "eclipse-rpg.com";
 
 export const USERNAME_MIN = 3;
 export const USERNAME_MAX = 24;

@@ -180,7 +180,7 @@ export function FichasProvider({ children }: { children: ReactNode }) {
         });
         // Limpa localStorage dessa ficha
         try {
-          localStorage.removeItem(`ficha-bruxaria:ficha:${fichaId}`);
+          localStorage.removeItem(`eclipse-rpg:ficha:${fichaId}`);
         } catch {
           // ignore
         }
@@ -272,7 +272,7 @@ export function FichasProvider({ children }: { children: ReactNode }) {
             setStatus(f.id, "salvo");
             limparStatusSalvo(f.id);
             try {
-              localStorage.removeItem(`ficha-bruxaria:ficha:${f.id}`);
+              localStorage.removeItem(`eclipse-rpg:ficha:${f.id}`);
             } catch {
               // ignore
             }
@@ -312,7 +312,7 @@ export function FichasProvider({ children }: { children: ReactNode }) {
         setStatus(fichaId, "salvo");
         limparStatusSalvo(fichaId);
         try {
-          localStorage.removeItem(`ficha-bruxaria:ficha:${fichaId}`);
+          localStorage.removeItem(`eclipse-rpg:ficha:${fichaId}`);
         } catch {
           // ignore
         }
