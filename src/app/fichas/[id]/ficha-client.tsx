@@ -150,7 +150,7 @@ import { verificarStatusZero, ROTULO_STATUS_ZERO, EFEITO_STATUS_ZERO, avisoSeiva
 import { CLASSES, ROTULO_CLASSE } from "@/domain/ficha";
 import type { Ficha, Classe, AfinidadeElemental } from "@/domain/ficha";
 import type { Atributos } from "@/domain/atributos";
-import { CLASSE_POR_ID } from "@/domain/classes";
+import { CLASSE_POR_ID, ROTULO_AFINIDADE } from "@/domain/classes";
 import {
   validarArquivoRetrato,
   downscaleImagem,
@@ -2362,15 +2362,16 @@ export default function FichaClient() {
                 ))}
               </ul>
             )}
-            {editando && (
-              <button
-                className="w-full rounded border border-primary px-3 py-2 text-sm text-primary hover:bg-primary/10 disabled:opacity-50"
-                onClick={aoAbrirAdicionarRecurso}
-                disabled={salvando}
-              >
-                + Adicionar recurso pessoal
-              </button>
-            )}
+            {/* Cadastrar recurso — ação sempre visível (encontrável sem ativar edição);
+                editar/remover continuam exigindo o modo de edição */}
+            <button
+              className="w-full rounded border border-primary px-3 py-2 text-sm text-primary hover:bg-primary/10 disabled:opacity-50"
+              onClick={aoAbrirAdicionarRecurso}
+              disabled={salvando}
+              aria-label="Cadastrar novo recurso pessoal"
+            >
+              + Cadastrar recurso
+            </button>
 
             {/* Modal Adicionar/Editar Recurso — glass panel */}
             {editandoRecursoId && (
@@ -3525,38 +3526,55 @@ export default function FichaClient() {
                       <span className="text-muted">LT:</span>
                       <span className="font-medium text-secondary-foreground">{ficha.lt}</span>
                     </div>
-                    {/* Classe & Habilidades — exibição passiva */}
-                    {ficha.classe && (
-                      <section className="rounded border border-borda bg-superficie/50 p-3 space-y-2">
-                        <h4 className="font-display text-sm font-semibold text-foreground border-b border-borda pb-1">Classe &amp; Habilidades</h4>
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-                          <span className="font-medium text-foreground">{ROTULO_CLASSE[ficha.classe]}</span>
-                          {ficha.afinidadeElemental && (
-                            <>
-                              <span>·</span>
-                              <span className="rounded-full border border-borda bg-borda/50 px-2 py-0.5 text-secondary-foreground">
-                                {ficha.afinidadeElemental.charAt(0).toUpperCase() + ficha.afinidadeElemental.slice(1)}
-                              </span>
-                            </>
-                          )}
-                        </div>
-                        <div className="space-y-1 text-xs">
-                          <p className="text-secondary-foreground">
-                            <span className="font-medium text-foreground">Passiva:</span>{" "}
-                            {CLASSE_POR_ID[ficha.classe]?.passiva.nome} — {CLASSE_POR_ID[ficha.classe]?.passiva.descricao}
-                          </p>
-                          <p className="text-secondary-foreground">
-                            <span className="font-medium text-foreground">Ativas (Seiva):</span>{" "}
-                            {CLASSE_POR_ID[ficha.classe]?.habilidades
-                              .filter((h) => h.custoSeiva !== null)
-                              .map((h) => `${h.nome} (${h.custoSeiva} Seiva, UM${h.umMinimo}+)`)
-                              .join("; ")}
-                          </p>
-                        </div>
-                      </section>
-                    )}
                   </div>
                 )}
+
+          {/* Habilidades de Classe — sempre visível (também em edição); deriva de CLASSE_POR_ID */}
+          {ficha.classe && CLASSE_POR_ID[ficha.classe] && (
+            <section aria-label="Habilidades de classe" className="rounded border border-borda bg-superficie/50 p-4 space-y-3">
+              <div className="flex flex-wrap items-center gap-2 border-b border-borda pb-2">
+                <h4 className="font-display text-md font-semibold text-foreground">Habilidades de Classe</h4>
+                <span className="rounded-full border border-secondary/30 bg-secondary/10 px-2 py-0.5 text-xs font-medium text-secondary-foreground">
+                  {CLASSE_POR_ID[ficha.classe].rotulo}
+                </span>
+                {ficha.afinidadeElemental && (
+                  <span
+                    className="rounded-full border border-borda bg-borda/50 px-2 py-0.5 text-xs text-secondary-foreground"
+                    title="Afinidade elemental da classe"
+                  >
+                    Afinidade: {ROTULO_AFINIDADE[ficha.afinidadeElemental]}
+                  </span>
+                )}
+              </div>
+
+              {/* Passiva de classe — sempre ativa, sem custo */}
+              <article className="rounded border border-borda bg-background p-3 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs px-2 py-0.5 rounded bg-accent/20 text-accent-foreground border border-accent/30 font-medium">Passiva</span>
+                  <span className="font-medium text-foreground">{CLASSE_POR_ID[ficha.classe].passiva.nome}</span>
+                </div>
+                <p className="text-xs text-muted">{CLASSE_POR_ID[ficha.classe].passiva.descricao}</p>
+              </article>
+
+              {/* Habilidades ativas — custo em Seiva, desbloqueio por UM */}
+              <ul className="space-y-2">
+                {CLASSE_POR_ID[ficha.classe].habilidades.map((h) => (
+                  <li key={h.nome} className="rounded border border-borda bg-background p-3 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium text-foreground">{h.nome}</span>
+                      <span className="text-xs px-2 py-0.5 rounded bg-seiva/15 text-secondary-foreground border border-seiva/30 whitespace-nowrap">
+                        {h.custoSeiva} Seiva
+                      </span>
+                      <span className="text-xs px-2 py-0.5 rounded bg-borda/60 text-muted whitespace-nowrap" title="Desbloqueada a partir deste UM">
+                        UM {h.umMinimo}+
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted">{h.descricao}</p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
                 {/* Status barras — sempre visíveis no resumo (leitura rápida, sem controles) */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-borda">
