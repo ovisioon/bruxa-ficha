@@ -63,8 +63,13 @@ type FichasContexto = {
   remover: (fichaId: string) => Promise<void>;
   /** Limpa mensagem de erro global. */
   limparErro: () => void;
-  /** Força sync imediato de uma ficha (ignora debounce). */
-  forcarSync: (fichaId: string) => Promise<void>;
+  /**
+   * Força sync imediato de uma ficha (ignora debounce).
+   * Aceita payload explícito para gravar o estado mais recente do chamador
+   * (evita gravar o cache obsoleto do provider). Rejeita (throw) em caso de
+   * falha no Firestore para que o chamador exiba feedback de erro.
+   */
+  forcarSync: (fichaId: string, explicit?: Ficha) => Promise<void>;
   /** Obtém status de sync de uma ficha (convenience). */
   getStatusSync: (fichaId: string) => StatusSincronizacao;
 };
@@ -292,9 +297,11 @@ export function FichasProvider({ children }: { children: ReactNode }) {
 
   // Força sync imediato (ignora debounce)
   const forcarSync = useCallback(
-    async (fichaId: string) => {
+    async (fichaId: string, explicit?: Ficha) => {
       if (!usuarioId) return;
-      const ficha = fichas.find((f) => f.id === fichaId);
+      // Usa o payload explícito quando fornecido (estado mais recente do chamador);
+      // sem ele, recorre ao cache do provider.
+      const ficha = explicit ?? fichas.find((f) => f.id === fichaId);
       if (!ficha) return;
 
       // Cancela debounce pendente
@@ -304,8 +311,13 @@ export function FichasProvider({ children }: { children: ReactNode }) {
         delete debouncersRef.current[fichaId];
       }
 
-      // Escrita imediata
+      // Escrita imediata no fallback local + cache do provider
       salvarLocal(ficha);
+      setFichas((atual) =>
+        atual.some((f) => f.id === fichaId)
+          ? atual.map((f) => (f.id === fichaId ? ficha : f))
+          : [ficha, ...atual],
+      );
       setStatus(fichaId, "salvando");
       try {
         await repositorio.salvar(ficha);
@@ -319,6 +331,8 @@ export function FichasProvider({ children }: { children: ReactNode }) {
       } catch (e) {
         setStatus(fichaId, "erro");
         console.error("[Forçar sync] Falha:", e);
+        // Propaga para o chamador exibir feedback de erro em português
+        throw e instanceof Error ? e : new Error("Falha ao sincronizar a ficha.");
       }
     },
     [usuarioId, repositorio, fichas, setStatus, limparStatusSalvo],

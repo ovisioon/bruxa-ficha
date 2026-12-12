@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth/react";
 import { useFichas } from "@/lib/fichas/react";
 import { ROTULO_CLASSE, CLASSES, type Classe } from "@/domain/ficha";
+import { isUrlRetratoValida, iniciaisRetrato } from "@/domain/retrato";
 import { RunicRain } from "@/components/ui/runic-rain";
 
 /**
@@ -109,11 +110,29 @@ export default function FichasPage() {
               {fichas.map((f) => (
                 <li
                   key={f.id}
-                  className="flex flex-col gap-3 rounded border border-borda bg-background p-3 shadow-sm shadow-black/10 cursor-pointer transition-colors hover:border-secondary/50"
+                  className="flex items-center gap-3 rounded border border-borda bg-background p-3 shadow-sm shadow-black/10 cursor-pointer transition-colors hover:border-secondary/50"
                   onClick={() => router.push(`/fichas/${f.id}`)}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex flex-col gap-1 flex-1 min-w-0">
+                  {/* Miniatura do retrato — object-cover, com fallback de iniciais */}
+                  <div className="relative h-14 w-14 sm:h-16 sm:w-16 flex-shrink-0 overflow-hidden rounded-lg border border-borda bg-secondary/10">
+                    <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center font-display text-lg text-muted select-none">
+                      {iniciaisRetrato(f.nome)}
+                    </span>
+                    {isUrlRetratoValida(f.retrato?.url) && (
+                      <img
+                        src={f.retrato!.url}
+                        alt={f.retrato?.alt ?? `Retrato de ${f.nome}`}
+                        loading="lazy"
+                        className="absolute inset-0 h-full w-full object-cover"
+                        onError={(e) => {
+                          // URL quebrou: esconde a imagem e revela o fallback de iniciais
+                          e.currentTarget.style.display = "none";
+                        }}
+                      />
+                    )}
+                  </div>
+                  <div className="flex flex-1 items-center justify-between gap-2 min-w-0">
+                    <div className="flex flex-col gap-1 min-w-0">
                       <span className="font-semibold text-secondary-foreground truncate">{f.nome}</span>
                       <span className="text-xs text-muted">
                         {(f.classe ? ROTULO_CLASSE[f.classe] : "Sem classe")} · 

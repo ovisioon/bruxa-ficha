@@ -151,6 +151,7 @@ import { CLASSES, ROTULO_CLASSE } from "@/domain/ficha";
 import type { Ficha, Classe, AfinidadeElemental } from "@/domain/ficha";
 import type { Atributos } from "@/domain/atributos";
 import { CLASSE_POR_ID, ROTULO_AFINIDADE } from "@/domain/classes";
+import { isUrlRetratoValida, iniciaisRetrato } from "@/domain/retrato";
 import {
   validarArquivoRetrato,
   downscaleImagem,
@@ -459,12 +460,15 @@ export default function FichaClient() {
         },
         atualizadaEm: new Date().toISOString(),
       };
-      // Força sync imediato (ignora debounce)
-      await forcarSync(fichaId);
+      // Atualiza a UI local ANTES de sincronizar e passa o payload explícito
+      // para o forcarSync — garante que o Firestore receba o estado novo
+      // (incluindo retrato), e não o cache obsoleto do provider.
       setFicha(fichaAtualizada);
+      await forcarSync(fichaId, fichaAtualizada);
       setEditando(false);
     } catch (e) {
-      setErro(e instanceof Error ? e.message : "Erro ao salvar ficha.");
+      console.error("[Salvar ficha] Falha:", e);
+      setErro(e instanceof Error && e.message ? e.message : "Erro ao salvar ficha. Verifique sua conexão e tente novamente.");
     } finally {
       setSalvando(false);
     }
@@ -501,11 +505,29 @@ export default function FichaClient() {
         throw new Error(resultado.erro ?? "Falha no upload.");
       }
 
-      // 5) Sucesso: URL segura vira o valor do formulário (persistido ao salvar)
-      setFormRetratoUrl(resultado.secure_url!);
+      // 5) Sucesso: URL segura vira o valor do formulário E é persistida
+      // imediatamente no Firestore (não depende de "Salvar alterações").
+      const url = resultado.secure_url!;
+      const alt = (formRetratoAlt.trim() || formNome.trim() || "Retrato do personagem").trim();
+      setFormRetratoUrl(url);
+      setFormRetratoAlt(alt);
       // Preview agora mostra a URL do Cloudinary (revoga object URL temporário)
       URL.revokeObjectURL(previewUrl);
-      setFormRetratoPreview(resultado.secure_url!);
+      setFormRetratoPreview(url);
+
+      if (ficha) {
+        const fichaAtualizada: Ficha = {
+          ...ficha,
+          retrato: { url, alt },
+          atualizadaEm: new Date().toISOString(),
+        };
+        setFicha(fichaAtualizada);
+        try {
+          await forcarSync(ficha.id, fichaAtualizada);
+        } catch {
+          setErro("A foto foi enviada, mas não foi possível salvar o retrato no servidor. Verifique sua conexão e tente novamente.");
+        }
+      }
     } catch (err) {
       URL.revokeObjectURL(previewUrl);
       setRetratoErroMensagem(err instanceof Error ? err.message : "Erro desconhecido ao enviar a foto.");
@@ -519,13 +541,29 @@ export default function FichaClient() {
     }
   };
 
-  /** Remove o retrato atual (ao salvar, o campo ficará null). */
-  const aoLimparRetrato = () => {
+  /** Remove o retrato atual e persiste a remoção imediatamente no Firestore. */
+  const aoLimparRetrato = async () => {
+    if (retratoEnviando) {
+      setRetratoErroMensagem("Aguarde o envio da foto terminar antes de remover.");
+      return;
+    }
     setFormRetratoUrl("");
     setFormRetratoAlt("");
     setFormRetratoPreview(null);
     setRetratoErroMensagem(null);
     setRetratoErro(false);
+    if (!ficha) return;
+    const fichaAtualizada: Ficha = {
+      ...ficha,
+      retrato: null,
+      atualizadaEm: new Date().toISOString(),
+    };
+    setFicha(fichaAtualizada);
+    try {
+      await forcarSync(ficha.id, fichaAtualizada);
+    } catch {
+      setErro("Não foi possível remover o retrato no servidor. Verifique sua conexão e tente novamente.");
+    }
   };
 
   const aoMudarAtributo = (atributo: keyof Atributos, delta: number) => {
@@ -3254,27 +3292,6 @@ export default function FichaClient() {
     }
   };
 
-  // Helper: valida se URL é imagem válida (HTTP/HTTPS, sem espaços)
-  const isUrlValida = (url: string | undefined | null): boolean => {
-    if (!url || typeof url !== "string") return false;
-    const trimmed = url.trim();
-    if (!trimmed) return false;
-    try {
-      const u = new URL(trimmed);
-      return u.protocol === "http:" || u.protocol === "https:";
-    } catch {
-      return false;
-    }
-  };
-
-  // Helper: gera avatar de fallback com iniciais do nome
-  const getFallbackAvatar = (nome?: string | null) => {
-    if (!nome) return "?";
-    const partes = nome.trim().split(/\s+/);
-    if (partes.length === 1) return partes[0][0].toUpperCase();
-    return (partes[0][0] + partes[partes.length - 1][0]).toUpperCase();
-  };
-
   if (carregando || carregandoLista) {
     return (
       <main className="flex min-h-screen flex-1 flex-col items-center justify-center px-4">
@@ -3357,7 +3374,7 @@ export default function FichaClient() {
                 <span aria-hidden="true" className="absolute -inset-2 rounded-full border border-accent/30" />
                 {/* Moldura — primary (cobre-dourado) */}
                 <div className="relative size-full overflow-hidden rounded-full border border-primary/70">
-                  {isUrlValida(ficha.retrato?.url) ? (
+                  {isUrlRetratoValida(ficha.retrato?.url) ? (
                     <img
                       src={ficha.retrato!.url}
                       alt={ficha.retrato?.alt ?? ficha.nome}
@@ -3369,12 +3386,12 @@ export default function FichaClient() {
                       style={retratoErro ? { display: "none" } : undefined}
                     />
                   ) : null}
-                  {!isUrlValida(ficha.retrato?.url) || retratoErro ? (
+                  {!isUrlRetratoValida(ficha.retrato?.url) || retratoErro ? (
                     <div className="w-full h-full flex items-center justify-center bg-secondary/10 text-secondary-foreground text-3xl sm:text-4xl font-display select-none">
-                      {getFallbackAvatar(ficha.nome)}
+                      {iniciaisRetrato(ficha.nome)}
                     </div>
                   ) : null}
-                  {editando && isUrlValida(ficha.retrato?.url) && !retratoErro && (
+                  {editando && isUrlRetratoValida(ficha.retrato?.url) && !retratoErro && (
                     <button
                       type="button"
                       onClick={aoLimparRetrato}
