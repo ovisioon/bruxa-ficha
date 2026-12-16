@@ -1702,3 +1702,95 @@ body {
     color-scheme: dark;
   }
 }
+/* ==========================================================================
+   FICHA — EDIÇÃO DIRETA (sem modo "Editar")
+   ========================================================================== */
+
+/* Campo inline: parece texto até o foco; ao focar, revela a borda.
+   Reutiliza tokens existentes (--borda, --superficie, --fundo etc. via
+   classes utilitárias do tema). */
+.campo-inline {
+  border: 1px solid transparent;
+  border-radius: 0.25rem;
+  background-color: transparent;
+  padding: 0.5rem 0.75rem;
+  color: var(--foreground, #f5f0e6);
+  font-size: 0.875rem;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+  min-height: 44px; /* alvo de toque confortável */
+  touch-action: manipulation;
+}
+
+.campo-inline:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--border, #4a4238) 60%, transparent);
+}
+
+.campo-inline:focus {
+  border-color: var(--primary, #c9a86a);
+  background-color: var(--background, #1a1612);
+  outline: none;
+}
+
+.campo-inline::placeholder {
+  color: color-mix(in srgb, var(--muted, #8a7f6e) 50%, transparent);
+}
+
+.campo-inline:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Stepper: botões − / + com alvos de toque ≥ 44px, separados para
+   evitar toque duplo acidental no mobile. */
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  user-select: none;
+}
+
+.stepper__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  border: 1px solid var(--border, #4a4238);
+  border-radius: 0.375rem;
+  background-color: transparent;
+  color: var(--foreground, #f5f0e6);
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1;
+  touch-action: manipulation;
+  user-select: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.stepper__btn:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--secondary, #6a5f4d) 12%, transparent);
+}
+
+.stepper__btn:active:not(:disabled) {
+  background-color: color-mix(in srgb, var(--secondary, #6a5f4d) 20%, transparent);
+}
+
+.stepper__btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.stepper__valor {
+  min-width: 2rem;
+  text-align: center;
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--foreground, #f5f0e6);
+}
+
+.stepper__rotulo {
+  font-size: 0.75rem;
+  color: var(--muted, #8a7f6e);
+  white-space: nowrap;
+}

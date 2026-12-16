@@ -27,7 +27,6 @@ import {
   rotuloCarga,
   bonusDefesaAtivo,
   REGRA_EQUIPAMENTOS_GERAL,
-  SALDO_INICIAL_LT,
 } from "@/domain/equipamentos";
 import type { CategoriaEquipamento, ItemCatalogo } from "@/domain/equipamentos";
 import {
@@ -157,6 +156,8 @@ import {
   downscaleImagem,
   uploadRetratoCloudinary,
 } from "@/lib/cloudinary";
+import Stepper from "@/components/ficha/stepper";
+import CampoInline, { CampoInlineNumero } from "@/components/ficha/campo-inline";
 
 /** Abas disponíveis na ficha — com banners do Grimório. */
 const ABAS = [
@@ -242,28 +243,19 @@ export default function FichaClient() {
 
   const fichaId = params.id as string;
   const [ficha, setFicha] = useState<Ficha | null>(null);
+  /** Espelho sempre atualizado da ficha — evita gravar payload com closure antiga. */
+  const fichaRef = useRef<Ficha | null>(null);
   const [carregando, setCarregando] = useState(true);
-  const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [abaAtiva, setAbaAtiva] = useState<AbaId>("personagem");
-  const [editando, setEditando] = useState(false);
   // Status de sincronização da ficha atual (do useFichas)
   const statusSyncAtual: StatusSincronizacao = fichaId ? getStatusSync(fichaId) : "sincronizado";
 
-  // Estados de formulário para edição
-  const [formNome, setFormNome] = useState("");
-  const [formClasse, setFormClasse] = useState<Classe | null>(null);
-  const [formAfinidadeElemental, setFormAfinidadeElemental] = useState<AfinidadeElemental | null>(null);
-  const [formRetratoUrl, setFormRetratoUrl] = useState("");
-  const [formRetratoAlt, setFormRetratoAlt] = useState("");
+  // Estados transientes do retrato (upload imediato — não depende de salvar)
   const [formRetratoPreview, setFormRetratoPreview] = useState<string | null>(null);
   const [retratoEnviando, setRetratoEnviando] = useState(false);
   const [retratoErroMensagem, setRetratoErroMensagem] = useState<string | null>(null);
   const retratoInputRef = useRef<HTMLInputElement>(null);
-  const [formLt, setFormLt] = useState(0);
-  const [formAtributos, setFormAtributos] = useState<Atributos>({ corpo: 0, instinto: 0, saber: 0, vontade: 0 });
-  const [formVinculoNatural, setFormVinculoNatural] = useState("");
-  const [formVinculoNaturalUsado, setFormVinculoNaturalUsado] = useState(false);
 
   // ── Equipamentos: estados de feedback e formulário de item personalizado ──
   /** Mensagem de feedback de compra (sucesso/erro), limpa ao tentar de novo. */
@@ -281,11 +273,11 @@ export default function FichaClient() {
 
   // Investigação: estados de PI e feedback
   const [avisoInvestigacao, setAvisoInvestigacao] = useState<string | null>(null);
-  const [editandoMaximoPI, setEditandoMaximoPI] = useState(false);
+  const [ajustandoMaximoPI, setAjustandoMaximoPI] = useState(false);
   const [formMaximoPI, setFormMaximoPI] = useState(0);
 
   // Sobrevivência: modal para adicionar/editar recursos pessoais
-  const [editandoRecursoId, setEditandoRecursoId] = useState<string | null>(null);
+  const [recursoModalId, setRecursoModalId] = useState<string | null>(null);
   const [recursoFormNome, setRecursoFormNome] = useState("");
   const [recursoFormQuantidade, setRecursoFormQuantidade] = useState(1);
   const [recursoFormUnidade, setRecursoFormUnidade] = useState("un");
@@ -298,7 +290,7 @@ export default function FichaClient() {
   const [formViagemPerigoExtremo, setFormViagemPerigoExtremo] = useState(false);
 
   // Sobrevivência: Sinais da Mata — formulário
-  const [editandoSinalMataId, setEditandoSinalMataId] = useState<string | null>(null);
+  const [sinalModalId, setSinalModalId] = useState<string | null>(null);
   const [sinalFormTipo, setSinalFormTipo] = useState<TipoSinalMata>("alerta");
   const [sinalFormDescricao, setSinalFormDescricao] = useState("");
   const [sinalFormLocal, setSinalFormLocal] = useState("");
@@ -350,18 +342,8 @@ export default function FichaClient() {
       try {
         const data = await obter(fichaId);
         if (data) {
+          fichaRef.current = data;
           setFicha(data);
-          // Inicializa formulário
-          setFormNome(data.nome);
-          setFormClasse(data.classe);
-          setFormAfinidadeElemental(data.afinidadeElemental);
-          setFormRetratoUrl(data.retrato?.url ?? "");
-          setFormRetratoAlt(data.retrato?.alt ?? "");
-          setFormRetratoPreview(null);
-          setFormLt(data.lt ?? data.um ?? SALDO_INICIAL_LT);
-          setFormAtributos(data.atributos);
-          setFormVinculoNatural(data.vinculoNatural?.descricao ?? "");
-          setFormVinculoNaturalUsado(data.vinculoNatural?.usadoNaSessao ?? false);
         } else {
           setErro("Ficha não encontrada.");
         }
@@ -374,105 +356,29 @@ export default function FichaClient() {
     carregar();
   }, [fichaId, sessao, obter]);
 
-  // Auto-save ao alterar campos do formulário (fora do modo edição, persiste no localStorage e debounced no Firestore)
+  // Edição direta: toda mudança persiste via auto-save (localStorage + debounced no Firestore).
+  // Lê sempre de fichaRef para nunca gravar payload montado a partir de closure antiga.
   const aoMudarCampo = useCallback((atualizacao: Partial<Ficha>) => {
-    if (!ficha) return;
-    const fichaAtualizada: Ficha = { ...ficha, ...atualizacao, atualizadaEm: new Date().toISOString() };
+    const base = fichaRef.current;
+    if (!base) return;
+    const fichaAtualizada: Ficha = { ...base, ...atualizacao, atualizadaEm: new Date().toISOString() };
+    fichaRef.current = fichaAtualizada;
     setFicha(fichaAtualizada);
     salvar(fichaAtualizada); // debounced auto-save
-  }, [ficha, salvar]);
+  }, [salvar]);
 
   if (!sessao) return null; // redirecionamento tratado no useEffect
 
-  // Recalcula status máximos baseados nos atributos do formulário
+  // Recalcula status máximos baseados nos atributos da ficha
   const statusMaximos = {
-    vitalidade: 8 * formAtributos.corpo,
-    seiva: 3 + formAtributos.saber + formAtributos.vontade,
-    sanidade: 8 * formAtributos.vontade,
+    vitalidade: 8 * (ficha?.atributos.corpo ?? 0),
+    seiva: 3 + (ficha?.atributos.saber ?? 0) + (ficha?.atributos.vontade ?? 0),
+    sanidade: 8 * (ficha?.atributos.vontade ?? 0),
   };
 
   const statusAtuais = ficha?.statusAtuais ?? { vitalidade: 0, seiva: 0, sanidade: 0 };
 
   const aoVoltar = () => router.push("/fichas");
-
-  const aoAlternarEdicao = () => {
-    if (!editando) {
-      // Entrando em edição - sincroniza com dados atuais
-      if (ficha) {
-        setFormNome(ficha.nome);
-        setFormClasse(ficha.classe);
-        setFormAfinidadeElemental(ficha.afinidadeElemental);
-        setFormRetratoUrl(ficha.retrato?.url ?? "");
-        setFormRetratoAlt(ficha.retrato?.alt ?? "");
-        setFormRetratoPreview(null);
-        setFormLt(ficha.lt ?? ficha.um ?? SALDO_INICIAL_LT);
-        setFormAtributos(ficha.atributos);
-        setFormVinculoNatural(ficha.vinculoNatural?.descricao ?? "");
-        setFormVinculoNaturalUsado(ficha.vinculoNatural?.usadoNaSessao ?? false);
-      }
-    } else {
-      // Saindo da edição sem salvar - reseta para dados salvos
-      if (ficha) {
-        setFormNome(ficha.nome);
-        setFormClasse(ficha.classe);
-        setFormAfinidadeElemental(ficha.afinidadeElemental);
-        setFormRetratoUrl(ficha.retrato?.url ?? "");
-        setFormRetratoAlt(ficha.retrato?.alt ?? "");
-        setFormRetratoPreview(null);
-        setFormLt(ficha.lt ?? ficha.um ?? SALDO_INICIAL_LT);
-        setFormAtributos(ficha.atributos);
-        setFormVinculoNatural(ficha.vinculoNatural?.descricao ?? "");
-        setFormVinculoNaturalUsado(ficha.vinculoNatural?.usadoNaSessao ?? false);
-      }
-    }
-    setEditando((e) => !e);
-  };
-
-  const aoSalvar = async () => {
-    if (!ficha) return;
-    if (retratoEnviando) {
-      setErro("Aguarde o envio da foto terminar antes de salvar.");
-      return;
-    }
-    setSalvando(true);
-    setErro(null);
-    try {
-      const retratoUrl = formRetratoUrl;
-      const retratoAlt = formRetratoAlt || formNome;
-      const fichaAtualizada: Ficha = {
-        ...ficha,
-        nome: formNome,
-        classe: formClasse,
-        afinidadeElemental: formAfinidadeElemental,
-        retrato: retratoUrl ? { url: retratoUrl, alt: retratoAlt } : null,
-        vinculoNatural: formVinculoNatural.trim() ? { descricao: formVinculoNatural.trim(), usadoNaSessao: formVinculoNaturalUsado } : null,
-        lt: formLt,
-        atributos: formAtributos,
-        // Trocou a classe/tradição? Reinicia os rituais para a nova tradição.
-        rituais: formClasse !== ficha.classe
-          ? garantirRituais(ficha.rituais, formClasse)
-          : ficha.rituais,
-        // Recalcula status máximos; mantém atuais se não excedem
-        statusAtuais: {
-          vitalidade: Math.min(ficha.statusAtuais.vitalidade, statusMaximos.vitalidade),
-          seiva: Math.min(ficha.statusAtuais.seiva, statusMaximos.seiva),
-          sanidade: Math.min(ficha.statusAtuais.sanidade, statusMaximos.sanidade),
-        },
-        atualizadaEm: new Date().toISOString(),
-      };
-      // Atualiza a UI local ANTES de sincronizar e passa o payload explícito
-      // para o forcarSync — garante que o Firestore receba o estado novo
-      // (incluindo retrato), e não o cache obsoleto do provider.
-      setFicha(fichaAtualizada);
-      await forcarSync(fichaId, fichaAtualizada);
-      setEditando(false);
-    } catch (e) {
-      console.error("[Salvar ficha] Falha:", e);
-      setErro(e instanceof Error && e.message ? e.message : "Erro ao salvar ficha. Verifique sua conexão e tente novamente.");
-    } finally {
-      setSalvando(false);
-    }
-  };
 
   /** Handler para upload de arquivo de retrato: valida, redimensiona, envia ao Cloudinary. */
   const aoMudarRetratoFile = async (evento: React.ChangeEvent<HTMLInputElement>) => {
@@ -505,25 +411,25 @@ export default function FichaClient() {
         throw new Error(resultado.erro ?? "Falha no upload.");
       }
 
-      // 5) Sucesso: URL segura vira o valor do formulário E é persistida
-      // imediatamente no Firestore (não depende de "Salvar alterações").
+      // 5) Sucesso: URL segura é persistida imediatamente no Firestore
+      // (não depende de botão salvar — edição direta na ficha).
       const url = resultado.secure_url!;
-      const alt = (formRetratoAlt.trim() || formNome.trim() || "Retrato do personagem").trim();
-      setFormRetratoUrl(url);
-      setFormRetratoAlt(alt);
+      const base = fichaRef.current;
+      const alt = (base?.retrato?.alt?.trim() || base?.nome.trim() || "Retrato do personagem").trim();
       // Preview agora mostra a URL do Cloudinary (revoga object URL temporário)
       URL.revokeObjectURL(previewUrl);
       setFormRetratoPreview(url);
 
-      if (ficha) {
+      if (base) {
         const fichaAtualizada: Ficha = {
-          ...ficha,
+          ...base,
           retrato: { url, alt },
           atualizadaEm: new Date().toISOString(),
         };
+        fichaRef.current = fichaAtualizada;
         setFicha(fichaAtualizada);
         try {
-          await forcarSync(ficha.id, fichaAtualizada);
+          await forcarSync(fichaId, fichaAtualizada);
         } catch {
           setErro("A foto foi enviada, mas não foi possível salvar o retrato no servidor. Verifique sua conexão e tente novamente.");
         }
@@ -547,34 +453,51 @@ export default function FichaClient() {
       setRetratoErroMensagem("Aguarde o envio da foto terminar antes de remover.");
       return;
     }
-    setFormRetratoUrl("");
-    setFormRetratoAlt("");
+    if (!window.confirm("Remover o retrato do personagem?")) return;
     setFormRetratoPreview(null);
     setRetratoErroMensagem(null);
     setRetratoErro(false);
-    if (!ficha) return;
+    const base = fichaRef.current;
+    if (!base) return;
     const fichaAtualizada: Ficha = {
-      ...ficha,
+      ...base,
       retrato: null,
       atualizadaEm: new Date().toISOString(),
     };
+    fichaRef.current = fichaAtualizada;
     setFicha(fichaAtualizada);
     try {
-      await forcarSync(ficha.id, fichaAtualizada);
+      await forcarSync(fichaId, fichaAtualizada);
     } catch {
       setErro("Não foi possível remover o retrato no servidor. Verifique sua conexão e tente novamente.");
     }
   };
 
   const aoMudarAtributo = (atributo: keyof Atributos, delta: number) => {
-    const novosAtributos = { ...formAtributos, [atributo]: Math.max(0, Math.min(5, formAtributos[atributo] + delta)) };
-    setFormAtributos(novosAtributos);
-    if (editando) {
-      // Em edição: só atualiza form; persiste ao clicar "Salvar alterações"
-    } else {
-      // Fora de edição: auto-save imediato
-      aoMudarCampo({ atributos: novosAtributos });
-    }
+    if (!ficha) return;
+    const novosAtributos = { ...ficha.atributos, [atributo]: Math.max(0, Math.min(5, ficha.atributos[atributo] + delta)) };
+    // Aumenta de atributo → recalcula máximos; reduz → clamp dos atuais
+    const novosMaximos = {
+      vitalidade: 8 * novosAtributos.corpo,
+      seiva: 3 + novosAtributos.saber + novosAtributos.vontade,
+      sanidade: 8 * novosAtributos.vontade,
+    };
+    const statusAtual = ficha.statusAtuais;
+    const statusClampado = {
+      vitalidade: Math.min(statusAtual.vitalidade, novosMaximos.vitalidade),
+      seiva: Math.min(statusAtual.seiva, novosMaximos.seiva),
+      sanidade: Math.min(statusAtual.sanidade, novosMaximos.sanidade),
+    };
+    aoMudarCampo({ atributos: novosAtributos, statusAtuais: statusClampado });
+  };
+
+  /** Troca a classe/tradição; reinicia os rituais para a nova tradição. */
+  const aoMudarClasse = (classe: Classe | null) => {
+    if (!ficha) return;
+    aoMudarCampo({
+      classe,
+      rituais: classe !== ficha.classe ? garantirRituais(ficha.rituais, classe) : ficha.rituais,
+    });
   };
 
   const aoMudarStatusAtual = (status: keyof typeof statusAtuais, delta: number) => {
@@ -586,28 +509,16 @@ export default function FichaClient() {
     aoMudarCampo({ statusAtuais: { ...ficha.statusAtuais, [status]: novoValor } });
   };
 
-  /** Atributos em vigor: os do formulário durante a edição, os salvos fora dela. */
-  const atributosEmVigor: Atributos = editando
-    ? formAtributos
-    : ficha?.atributos ?? { corpo: 0, instinto: 0, saber: 0, vontade: 0 };
-
-  /** Classe em vigor: a do formulário durante a edição, a salva fora dela. */
-  const classeEmVigor: Classe | null = editando ? formClasse : ficha?.classe ?? null;
-
   /** Id da perícia favorecida da classe atual (null quando sem classe). */
-  const idPericiaFavorecida = classeEmVigor ? PERICIA_FAVORECIDA[classeEmVigor] : null;
+  const idPericiaFavorecida = ficha?.classe ? PERICIA_FAVORECIDA[ficha.classe] : null;
 
-  /** Ajusta o bônus de treinamento (0–2) de uma perícia na ficha local. Auto-save fora de edição. */
+  /** Ajusta o bônus de treinamento (0–2) de uma perícia na ficha. Persiste via auto-save. */
   const aoMudarBonus = (periciaId: string, delta: number) => {
     if (!ficha) return;
     const periciasAtualizadas = ficha.pericias.map((p) =>
       p.id === periciaId ? { ...p, bonus: limitarBonus(p.bonus + delta) } : p,
     );
-    if (editando) {
-      setFicha((atual) => atual ? { ...atual, pericias: periciasAtualizadas } : null);
-    } else {
-      aoMudarCampo({ pericias: periciasAtualizadas });
-    }
+    aoMudarCampo({ pericias: periciasAtualizadas });
   };
 
   // ── Equipamentos: saldo, inventário, catálogo ───────────────────────
@@ -615,32 +526,20 @@ export default function FichaClient() {
   /** Saldo em vigor (ficha.lt; já reflete compras/ajustes locais). */
   const saldoEmVigor = ficha?.lt ?? 0;
 
-  /**
-   * Ajusta o saldo (compras ou ajuste manual do Mestre/jogador).
-   * Sincroniza `ficha.lt` e, se em edição, também `formLt` para não divergir no salvar.
-   */
+  /** Ajusta o saldo (compras ou ajuste manual do Mestre/jogador). */
   const aoMudarSaldo = (novoSaldo: number) => {
-    const seguro = Math.max(0, novoSaldo);
-    if (editando) {
-      setFicha((atual) => atual ? { ...atual, lt: seguro } : null);
-      setFormLt(seguro);
-    } else {
-      aoMudarCampo({ lt: seguro });
-    }
+    aoMudarCampo({ lt: Math.max(0, novoSaldo) });
   };
 
-  /** Remove um item do inventário (recálcula carga imediatamente). */
+  /** Remove um item do inventário (recálculo de carga imediato, com confirmação). */
   const aoRemoverItem = (itemId: string) => {
     if (!ficha) return;
-    const equipamentosAtualizados = ficha.equipamentos.filter((e) => e.id !== itemId);
-    if (editando) {
-      setFicha((atual) => atual ? { ...atual, equipamentos: equipamentosAtualizados } : null);
-    } else {
-      aoMudarCampo({ equipamentos: equipamentosAtualizados });
-    }
+    const item = ficha.equipamentos.find((e) => e.id === itemId);
+    if (item && !window.confirm(`Remover "${item.nome}" do inventário?`)) return;
+    aoMudarCampo({ equipamentos: ficha.equipamentos.filter((e) => e.id !== itemId) });
   };
 
-  /** Altera a quantidade de um item do inventário (mínimo 1; ≤0 remove). */
+  /** Altera a quantidade de um item do inventário (mínimo 1). */
   const aoMudarQuantidade = (itemId: string, delta: number) => {
     if (!ficha) return;
     const equipamentosAtualizados = ficha.equipamentos.map((e) => {
@@ -648,20 +547,16 @@ export default function FichaClient() {
       const novaQtd = Math.max(1, e.quantidade + delta);
       return { ...e, quantidade: novaQtd };
     });
-    if (editando) {
-      setFicha((atual) => atual ? { ...atual, equipamentos: equipamentosAtualizados } : null);
-    } else {
-      aoMudarCampo({ equipamentos: equipamentosAtualizados });
-    }
+    aoMudarCampo({ equipamentos: equipamentosAtualizados });
   };
 
-  /** Alterna `equipado` (somente em edição). */
+  /** Alterna `equipado`. */
   const aoAlternarEquipado = (itemId: string) => {
-    if (!editando || !ficha) return;
+    if (!ficha) return;
     const equipamentosAtualizados = ficha.equipamentos.map((e) =>
       e.id === itemId ? { ...e, equipado: !e.equipado } : e,
     );
-    setFicha((atual) => atual ? { ...atual, equipamentos: equipamentosAtualizados } : null);
+    aoMudarCampo({ equipamentos: equipamentosAtualizados });
   };
 
   /** Tenta comprar um item do catálogo; mostra mensagem de sucesso/erro. */
@@ -680,12 +575,7 @@ export default function FichaClient() {
       usosMax: item.usosMax,
     });
     if (resultado.ok) {
-      if (editando) {
-        setFicha((atual) => atual ? { ...atual, lt: resultado.saldoLT, equipamentos: resultado.inventario } : null);
-        setFormLt(resultado.saldoLT);
-      } else {
-        aoMudarCampo({ lt: resultado.saldoLT, equipamentos: resultado.inventario });
-      }
+      aoMudarCampo({ lt: resultado.saldoLT, equipamentos: resultado.inventario });
       setMensagemCompra({ tipo: "sucesso", texto: `Comprou ${item.nome} (−${item.custoLT} LT).` });
     } else {
       setMensagemCompra({ tipo: "erro", texto: resultado.motivo });
@@ -702,11 +592,7 @@ export default function FichaClient() {
       slots: customSlots,
       descricao: customDesc.trim() || undefined,
     }, customQtd);
-    if (editando) {
-      setFicha((atual) => atual ? { ...atual, equipamentos: equipamentosAtualizados } : null);
-    } else {
-      aoMudarCampo({ equipamentos: equipamentosAtualizados });
-    }
+    aoMudarCampo({ equipamentos: equipamentosAtualizados });
     // Limpa formulário
     setCustomNome(""); setCustomCusto(0); setCustomSlots(1); setCustomDesc(""); setCustomQtd(1);
   };
@@ -721,15 +607,7 @@ export default function FichaClient() {
       ficha.statusAtuais.vitalidade,
       delta,
     );
-    if (editando) {
-      setFicha((atual) => atual ? {
-        ...atual,
-        cansaco,
-        statusAtuais: { ...atual.statusAtuais, vitalidade },
-      } : null);
-    } else {
-      aoMudarCampo({ cansaco, statusAtuais: { ...ficha.statusAtuais, vitalidade } });
-    }
+    aoMudarCampo({ cansaco, statusAtuais: { ...ficha.statusAtuais, vitalidade } });
     if (drenouVitalidade) {
       // Feedback opcional: pode adicionar toast/log se quiser
     }
@@ -737,11 +615,7 @@ export default function FichaClient() {
 
   /** Troca o estado da reserva compartilhada de provisões. */
   const aoMudarProvisoes = (novo: EstadoProvisoes) => {
-    if (editando) {
-      setFicha((atual) => atual ? { ...atual, provisoes: novo } : null);
-    } else {
-      aoMudarCampo({ provisoes: novo });
-    }
+    aoMudarCampo({ provisoes: novo });
   };
 
   // ── Sobrevivência: recursos pessoais (modal add/edit) ───────────────────
@@ -751,7 +625,7 @@ export default function FichaClient() {
     setRecursoFormNome("");
     setRecursoFormQuantidade(1);
     setRecursoFormUnidade("un");
-    setEditandoRecursoId("novo");
+    setRecursoModalId("novo");
   };
 
   /** Abre o modal para editar recurso existente. */
@@ -759,12 +633,12 @@ export default function FichaClient() {
     setRecursoFormNome(recurso.nome);
     setRecursoFormQuantidade(recurso.quantidade);
     setRecursoFormUnidade(recurso.unidade);
-    setEditandoRecursoId(recurso.id);
+    setRecursoModalId(recurso.id);
   };
 
   /** Fecha o modal e limpa o formulário. */
   const aoFecharModalRecurso = () => {
-    setEditandoRecursoId(null);
+    setRecursoModalId(null);
     setRecursoFormNome("");
     setRecursoFormQuantidade(1);
     setRecursoFormUnidade("un");
@@ -776,7 +650,7 @@ export default function FichaClient() {
     const recursos = ficha.sobrevivencia ?? [];
 
     let recursosAtualizados: typeof recursos;
-    if (editandoRecursoId === "novo") {
+    if (recursoModalId === "novo") {
       // Criar novo
       const novoId = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
         ? crypto.randomUUID()
@@ -788,27 +662,20 @@ export default function FichaClient() {
     } else {
       // Atualizar existente
       recursosAtualizados = recursos.map((r) =>
-        r.id === editandoRecursoId ? { ...r, nome: recursoFormNome.trim(), quantidade: recursoFormQuantidade, unidade: recursoFormUnidade } : r
+        r.id === recursoModalId ? { ...r, nome: recursoFormNome.trim(), quantidade: recursoFormQuantidade, unidade: recursoFormUnidade } : r
       );
     }
 
-    if (editando) {
-      setFicha((atual) => atual ? { ...atual, sobrevivencia: recursosAtualizados } : null);
-    } else {
-      aoMudarCampo({ sobrevivencia: recursosAtualizados });
-    }
+    aoMudarCampo({ sobrevivencia: recursosAtualizados });
     aoFecharModalRecurso();
   };
 
-  /** Remove um recurso pessoal. */
+  /** Remove um recurso pessoal (com confirmação). */
   const aoRemoverRecurso = (recursoId: string) => {
     if (!ficha) return;
-    const recursosAtualizados = (ficha.sobrevivencia ?? []).filter((r) => r.id !== recursoId);
-    if (editando) {
-      setFicha((atual) => atual ? { ...atual, sobrevivencia: recursosAtualizados } : null);
-    } else {
-      aoMudarCampo({ sobrevivencia: recursosAtualizados });
-    }
+    const recurso = (ficha.sobrevivencia ?? []).find((r) => r.id === recursoId);
+    if (recurso && !window.confirm(`Remover o recurso "${recurso.nome}"?`)) return;
+    aoMudarCampo({ sobrevivencia: (ficha.sobrevivencia ?? []).filter((r) => r.id !== recursoId) });
   };
 
   // ── Sobrevivência: Teste de Viagem/Navegação ────────────────────────────
@@ -841,7 +708,7 @@ export default function FichaClient() {
     setSinalFormDescricao("");
     setSinalFormLocal("");
     setSinalFormNotas("");
-    setEditandoSinalMataId("novo");
+    setSinalModalId("novo");
   };
 
   /** Abre o modal para editar Sinal da Mata existente. */
@@ -850,12 +717,12 @@ export default function FichaClient() {
     setSinalFormDescricao(sinal.descricao);
     setSinalFormLocal(sinal.local ?? "");
     setSinalFormNotas(sinal.notas ?? "");
-    setEditandoSinalMataId(sinal.id);
+    setSinalModalId(sinal.id);
   };
 
   /** Fecha o modal de Sinal da Mata e limpa o formulário. */
   const aoFecharModalSinalMata = () => {
-    setEditandoSinalMataId(null);
+    setSinalModalId(null);
     setSinalFormTipo("alerta");
     setSinalFormDescricao("");
     setSinalFormLocal("");
@@ -868,69 +735,48 @@ export default function FichaClient() {
     const sinais = ficha.sinaisMata ?? [];
 
     let sinaisAtualizados: typeof sinais;
-    if (editandoSinalMataId === "novo") {
+    if (sinalModalId === "novo") {
       const novoSinal = criarSinalMata(sinalFormTipo, sinalFormDescricao.trim(), sinalFormLocal.trim(), sinalFormNotas.trim());
       sinaisAtualizados = adicionarSinalMata(sinais, novoSinal);
     } else {
       sinaisAtualizados = sinais.map((s) =>
-        s.id === editandoSinalMataId
+        s.id === sinalModalId
           ? { ...s, tipo: sinalFormTipo, descricao: sinalFormDescricao.trim(), local: sinalFormLocal.trim() || undefined, notas: sinalFormNotas.trim() || undefined }
           : s
       );
     }
 
-    if (editando) {
-      setFicha((atual) => atual ? { ...atual, sinaisMata: sinaisAtualizados } : null);
-    } else {
-      aoMudarCampo({ sinaisMata: sinaisAtualizados });
-    }
+    aoMudarCampo({ sinaisMata: sinaisAtualizados });
     aoFecharModalSinalMata();
   };
 
-  /** Remove um Sinal da Mata. */
+  /** Remove um Sinal da Mata (com confirmação). */
   const aoRemoverSinalMata = (sinalId: string) => {
     if (!ficha) return;
-    const sinaisAtualizados = removerSinalMata(ficha.sinaisMata ?? [], sinalId);
-    if (editando) {
-      setFicha((atual) => atual ? { ...atual, sinaisMata: sinaisAtualizados } : null);
-    } else {
-      aoMudarCampo({ sinaisMata: sinaisAtualizados });
-    }
+    const sinal = (ficha.sinaisMata ?? []).find((s) => s.id === sinalId);
+    if (sinal && !window.confirm(`Remover o sinal "${sinal.descricao}"?`)) return;
+    aoMudarCampo({ sinaisMata: removerSinalMata(ficha.sinaisMata ?? [], sinalId) });
   };
 
-  /** Limpa todos os Sinais da Mata (nova região, nova investigação). */
+  /** Limpa todos os Sinais da Mata (nova região, nova investigação; com confirmação). */
   const aoLimparSinaisMata = () => {
     if (!ficha) return;
-    const sinaisAtualizados = limparSinaisMata();
-    if (editando) {
-      setFicha((atual) => atual ? { ...atual, sinaisMata: sinaisAtualizados } : null);
-    } else {
-      aoMudarCampo({ sinaisMata: sinaisAtualizados });
-    }
+    if ((ficha.sinaisMata?.length ?? 0) > 0 && !window.confirm("Remover TODOS os Sinais da Mata anotados?")) return;
+    aoMudarCampo({ sinaisMata: limparSinaisMata() });
   };
 
   // ── Condições: toggles e durações (rastreamento ao vivo) ──────────────
 
-  /** Liga/desliga uma condição (auto-save fora de edição). */
+  /** Liga/desliga uma condição (auto-save). */
   const aoAlternarCondicao = (id: CondicaoId, ativa: boolean) => {
     if (!ficha) return;
-    const condicoesAtualizadas = alternarCondicao(ficha.condicoes, id, ativa);
-    if (editando) {
-      setFicha((atual) => atual ? { ...atual, condicoes: condicoesAtualizadas } : null);
-    } else {
-      aoMudarCampo({ condicoes: condicoesAtualizadas });
-    }
+    aoMudarCampo({ condicoes: alternarCondicao(ficha.condicoes, id, ativa) });
   };
 
   /** Define a duração anotada de uma condição ("3 rodadas", "1 cena"…). */
   const aoMudarDuracaoCondicao = (id: CondicaoId, duracao: string) => {
     if (!ficha) return;
-    const condicoesAtualizadas = definirDuracao(ficha.condicoes, id, duracao);
-    if (editando) {
-      setFicha((atual) => atual ? { ...atual, condicoes: condicoesAtualizadas } : null);
-    } else {
-      aoMudarCampo({ condicoes: condicoesAtualizadas });
-    }
+    aoMudarCampo({ condicoes: definirDuracao(ficha.condicoes, id, duracao) });
   };
 
   // ── Rituais: conjurar com teste de dados, Seiva e indicador "usado na cena" ─────────────────────
@@ -956,15 +802,9 @@ export default function FichaClient() {
       }
       setAvisoRitual(aviso);
       // Aplica a perda de 1 Seiva na falha
-      const fichaAtualizada = {
-        ...ficha,
+      aoMudarCampo({
         statusAtuais: { ...ficha.statusAtuais, seiva: resultado.seivaResultante },
-      };
-      if (editando) {
-        setFicha(fichaAtualizada);
-      } else {
-        aoMudarCampo(fichaAtualizada);
-      }
+      });
       return;
     }
 
@@ -979,39 +819,23 @@ export default function FichaClient() {
     }
     setAvisoRitual(mensagemSucesso);
 
-    const fichaAtualizada = {
-      ...ficha,
+    aoMudarCampo({
       statusAtuais: { ...ficha.statusAtuais, seiva: resultado.seivaResultante },
       rituais: marcarUsadoNaCena(ficha.rituais, ritualId),
-    };
-    if (editando) {
-      setFicha(fichaAtualizada);
-    } else {
-      aoMudarCampo(fichaAtualizada);
-    }
+    });
   };
 
   /** Alterna manualmente o indicador "usado na cena" de um ritual. */
   const aoAlternarUsadoNaCena = (ritualId: string) => {
     setAvisoRitual(null);
     if (!ficha) return;
-    const fichaAtualizada = { ...ficha, rituais: alternarUsadoNaCena(ficha.rituais, ritualId) };
-    if (editando) {
-      setFicha(fichaAtualizada);
-    } else {
-      aoMudarCampo(fichaAtualizada);
-    }
+    aoMudarCampo({ rituais: alternarUsadoNaCena(ficha.rituais, ritualId) });
   };
 
   /** Encerra a cena: limpa todos os indicadores "usado na cena". */
   const aoEncerrarCena = () => {
     if (!ficha) return;
-    const fichaAtualizada = { ...ficha, rituais: resetarUsadosNaCena(ficha.rituais) };
-    if (editando) {
-      setFicha(fichaAtualizada);
-    } else {
-      aoMudarCampo(fichaAtualizada);
-    }
+    aoMudarCampo({ rituais: resetarUsadosNaCena(ficha.rituais) });
   };
 
   // ── Investigação: PI (Pontos Investigativos) ────────────────────────────
@@ -1020,8 +844,7 @@ export default function FichaClient() {
   const aoGanharPI = (quantidade: number) => {
     if (!ficha) return;
     const novoEstado = ganharPI(ficha.investigacao, quantidade);
-    const fichaAtualizada = { ...ficha, investigacao: novoEstado };
-    if (editando) setFicha(fichaAtualizada); else aoMudarCampo(fichaAtualizada);
+    aoMudarCampo({ investigacao: novoEstado });
     setAvisoInvestigacao(`+${quantidade} PI (pool: ${novoEstado.pool})`);
   };
 
@@ -1033,8 +856,7 @@ export default function FichaClient() {
       setAvisoInvestigacao(aviso ?? "PI insuficientes.");
       return;
     }
-    const fichaAtualizada = { ...ficha, investigacao: estado };
-    if (editando) setFicha(fichaAtualizada); else aoMudarCampo(fichaAtualizada);
+    aoMudarCampo({ investigacao: estado });
     setAvisoInvestigacao(`✅ ${ROTULO_HABILIDADE_INVESTIGATIVA[habilidade]} (${CUSTO_PI_HABILIDADE[habilidade]} PI) — pool: ${estado.pool}`);
   };
 
@@ -1042,32 +864,30 @@ export default function FichaClient() {
   const aoIniciarInvestigacao = (maximoRecomendado: number) => {
     if (!ficha) return;
     const novoEstado = iniciarInvestigacao(ficha.investigacao, maximoRecomendado);
-    const fichaAtualizada = { ...ficha, investigacao: novoEstado };
-    if (editando) setFicha(fichaAtualizada); else aoMudarCampo(fichaAtualizada);
+    aoMudarCampo({ investigacao: novoEstado });
     setAvisoInvestigacao(`Nova investigação iniciada (máx. recomendado: ${maximoRecomendado} PI).`);
     setFormMaximoPI(maximoRecomendado);
-    setEditandoMaximoPI(false);
+    setAjustandoMaximoPI(false);
   };
 
-  /** Encerra investigação atual (reseta tudo). */
+  /** Encerra investigação atual (reseta tudo; com confirmação). */
   const aoEncerrarInvestigacao = () => {
     if (!ficha) return;
+    if (!window.confirm("Encerrar a investigação atual? O pool de PI será resetado.")) return;
     const novoEstado = encerrarInvestigacao(ficha.investigacao);
-    const fichaAtualizada = { ...ficha, investigacao: novoEstado };
-    if (editando) setFicha(fichaAtualizada); else aoMudarCampo(fichaAtualizada);
+    aoMudarCampo({ investigacao: novoEstado });
     setAvisoInvestigacao("Investigação encerrada — pool de PI resetado.");
     setFormMaximoPI(0);
-    setEditandoMaximoPI(false);
+    setAjustandoMaximoPI(false);
   };
 
   /** Ajusta o máximo recomendado (referência visual). */
   const aoAjustarMaximoPI = (maximoRecomendado: number) => {
     if (!ficha) return;
     const novoEstado = ajustarMaximoPI(ficha.investigacao, maximoRecomendado);
-    const fichaAtualizada = { ...ficha, investigacao: novoEstado };
-    if (editando) setFicha(fichaAtualizada); else aoMudarCampo(fichaAtualizada);
+    aoMudarCampo({ investigacao: novoEstado });
     setAvisoInvestigacao(`Máximo recomendado ajustado para ${maximoRecomendado} PI.`);
-    setEditandoMaximoPI(false);
+    setAjustandoMaximoPI(false);
   };
 
   /** Estado de carga derivado (sempre sincronizado com o inventário). */
@@ -1094,17 +914,14 @@ export default function FichaClient() {
                 <div key={key} className="attribute-chip">
                   <div className="flex w-full items-center justify-between gap-2">
                     <span className="attribute-chip__label">{label}</span>
-                    {editando && (
-                      <div className="flex items-center gap-1">
-                        <button onClick={() => aoMudarAtributo(key, -1)} disabled={salvando || formAtributos[key] <= 0} aria-label={`Reduzir ${label}`} className="attribute-chip__btn">−</button>
-                        <span className="w-6 text-center text-xl font-semibold text-foreground">{formAtributos[key]}</span>
-                        <button onClick={() => aoMudarAtributo(key, 1)} disabled={salvando || formAtributos[key] >= 5} aria-label={`Aumentar ${label}`} className="attribute-chip__btn">+</button>
-                      </div>
-                    )}
+                    <Stepper
+                      rotulo={label}
+                      valor={ficha.atributos[key]}
+                      aoMudar={(delta) => aoMudarAtributo(key, delta)}
+                      minimo={0}
+                      maximo={5}
+                    />
                   </div>
-                  {!editando && (
-                    <span className="attribute-chip__value">{formAtributos[key]}</span>
-                  )}
                   {valorMax !== null && (
                     <span className="attribute-chip__status">
                       {status}: <span className="text-foreground">{statusAtuais[key as keyof typeof statusAtuais]}/{valorMax}</span>
@@ -1152,7 +969,7 @@ export default function FichaClient() {
                       <button
                         type="button"
                         onClick={() => aoMudarStatusAtual(key, -1)}
-                        disabled={salvando || atual <= 0}
+                        disabled={atual <= 0}
                         className="status-bar__btn"
                         aria-label={`Reduzir ${label} em 1`}
                         title={`−1 ${label}`}
@@ -1162,7 +979,7 @@ export default function FichaClient() {
                       <button
                         type="button"
                         onClick={() => aoMudarStatusAtual(key, 1)}
-                        disabled={salvando || atual >= maximo}
+                        disabled={atual >= maximo}
                         className="status-bar__btn"
                         aria-label={`Aumentar ${label} em 1`}
                         title={`+1 ${label}`}
@@ -1180,65 +997,41 @@ export default function FichaClient() {
           <section>
             <h3 className="font-display text-lg font-semibold text-foreground mb-3 border-b border-borda pb-1">Vínculo Natural</h3>
             <div className="space-y-3">
-              {editando ? (
-                <div className="space-y-3">
-                  <label className="block text-sm">
-                    <span className="text-muted">Descrição do vínculo</span>
-                    <textarea
-                      value={formVinculoNatural}
-                      onChange={(e) => setFormVinculoNatural(e.target.value)}
-                      rows={3}
-                      placeholder="Descreva a conexão do seu personagem com a natureza... (ex: 'Filha da Nevoa Antiga', 'Guardião do Bosque Sussurrante')"
-                      className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted/50 focus:border-primary focus:outline-none resize-none"
-                    />
-                  </label>
-                  <label className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={formVinculoNaturalUsado}
-                      onChange={(e) => setFormVinculoNaturalUsado(e.target.checked)}
-                      disabled={salvando}
-                      className="h-4 w-4 rounded border-borda bg-background text-primary focus:ring-primary focus:ring-2"
-                    />
-                    <span className="text-secondary-foreground">Usado nesta sessão</span>
-                  </label>
-                  <p className="text-xs text-muted">
-                    O Vínculo Natural pode ser usado uma vez por sessão para recuperar Seiva ou Sanidade
-                    (até o máximo). Marque quando utilizar.
-                  </p>
-                </div>
-              ) : (
-                <div className="rounded border border-borda bg-superficie/50 p-4">
-                  {ficha.vinculoNatural?.descricao ? (
-                    <>
-                      <p className="text-foreground whitespace-pre-wrap">{ficha.vinculoNatural.descricao}</p>
-                      <div className="mt-3 flex items-center gap-2 text-sm">
-                        <input
-                          type="checkbox"
-                          checked={ficha.vinculoNatural.usadoNaSessao}
-                          onChange={(e) => aoMudarCampo({ vinculoNatural: { ...ficha.vinculoNatural!, usadoNaSessao: e.target.checked } })}
-                          disabled={salvando}
-                          className="h-4 w-4 rounded border-borda bg-background text-primary focus:ring-primary focus:ring-2"
-                        />
-                        <span className="text-secondary-foreground">Usado nesta sessão</span>
-                        {ficha.vinculoNatural.usadoNaSessao && (
-                          <span className="text-xs text-sangue px-2 py-0.5 rounded border border-sangue/40 bg-sangue/10">
-                            Vínculo já utilizado
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-2 text-xs text-muted">
-                        O Vínculo Natural pode ser usado uma vez por sessão para recuperar Seiva ou Sanidade
-                        (até o máximo).
-                      </p>
-                    </>
-                  ) : (
-                    <p className="text-muted text-center py-4">
-                      Nenhum vínculo definido. Edite a ficha para adicionar.
-                    </p>
-                  )}
-                </div>
-              )}
+              <CampoInline
+                rotulo="Descrição do vínculo"
+                valor={ficha.vinculoNatural?.descricao ?? ""}
+                aoMudar={(descricao) => aoMudarCampo({
+                  vinculoNatural: descricao.trim()
+                    ? { descricao: descricao.trim(), usadoNaSessao: ficha.vinculoNatural?.usadoNaSessao ?? false }
+                    : null,
+                })}
+                multiline
+                linhas={3}
+                placeholder="Descreva a conexão do seu personagem com a natureza... (ex: 'Filha da Nevoa Antiga', 'Guardião do Bosque Sussurrante')"
+              />
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={ficha.vinculoNatural?.usadoNaSessao ?? false}
+                  onChange={(e) => aoMudarCampo({
+                    vinculoNatural: (ficha.vinculoNatural?.descricao ?? "").trim()
+                      ? { ...ficha.vinculoNatural!, usadoNaSessao: e.target.checked }
+                      : ficha.vinculoNatural,
+                  })}
+                  disabled={!ficha.vinculoNatural?.descricao}
+                  className="h-4 w-4 rounded border-borda bg-background text-primary focus:ring-primary focus:ring-2"
+                />
+                <span className="text-secondary-foreground">Usado nesta sessão</span>
+                {ficha.vinculoNatural?.usadoNaSessao && (
+                  <span className="text-xs text-sangue px-2 py-0.5 rounded border border-sangue/40 bg-sangue/10">
+                    Vínculo já utilizado
+                  </span>
+                )}
+              </label>
+              <p className="text-xs text-muted">
+                O Vínculo Natural pode ser usado uma vez por sessão para recuperar Seiva ou Sanidade
+                (até o máximo). Marque quando utilizar.
+              </p>
             </div>
           </section>
         </div>
@@ -1284,7 +1077,7 @@ export default function FichaClient() {
             {/* As 29 perícias oficiais — grade responsiva (1/2/3 colunas) */}
             <ul className="skills-grid">
               {ficha.pericias.map((p) => {
-                const total = totalPericia(atributosEmVigor, p);
+                const total = totalPericia(ficha.atributos, p);
                 const favorecida = p.id === idPericiaFavorecida;
                 return (
                   <li
@@ -1299,7 +1092,7 @@ export default function FichaClient() {
                       <span className="skill-card__attribute">{rotuloAtributoPericia(p)}</span>
                     </div>
                     <div className="skill-card__calculation" title={`Total = ${rotuloAtributoPericia(p)} + bônus`}>
-                      {rotuloCalculoPericia(atributosEmVigor, p)} = {total}
+                      {rotuloCalculoPericia(ficha.atributos, p)} = {total}
                     </div>
                     <div className="skill-card__footer">
                       <span className="skill-card__total tabular-nums" aria-label={`Total de ${p.nome}: ${total}`}>{total}</span>
@@ -1307,8 +1100,8 @@ export default function FichaClient() {
                         <button
                           type="button"
                           onClick={() => aoMudarBonus(p.id, -1)}
-                          disabled={!editando || salvando || p.bonus <= 0}
-                          title={editando ? "Reduzir treinamento" : "Ative a edição para ajustar"}
+                          disabled={p.bonus <= 0}
+                          title="Reduzir treinamento"
                           className="skill-card__btn"
                           aria-label={`Reduzir treinamento de ${p.nome}`}
                         >
@@ -1317,8 +1110,8 @@ export default function FichaClient() {
                         <button
                           type="button"
                           onClick={() => aoMudarBonus(p.id, 1)}
-                          disabled={!editando || salvando || p.bonus >= BONUS_MAXIMO}
-                          title={editando ? "Aumentar treinamento" : "Ative a edição para ajustar"}
+                          disabled={p.bonus >= BONUS_MAXIMO}
+                          title="Aumentar treinamento"
                           className="skill-card__btn"
                           aria-label={`Aumentar treinamento de ${p.nome}`}
                         >
@@ -1345,15 +1138,13 @@ export default function FichaClient() {
                 <h3 className="font-display text-lg font-semibold text-foreground">Saldo</h3>
                 <span className="text-2xl font-semibold text-foreground tabular-nums">{saldoEmVigor} LT</span>
               </div>
-              {editando && (
-                <div className="flex flex-wrap items-center gap-2 text-sm">
-                  <button onClick={() => aoMudarSaldo(saldoEmVigor - 10)} disabled={salvando || saldoEmVigor < 10} className="rounded border border-borda px-2 py-1 text-secondary-foreground hover:bg-secondary/10 disabled:opacity-30" title="−10 LT">−10</button>
-                  <button onClick={() => aoMudarSaldo(saldoEmVigor - 1)} disabled={salvando || saldoEmVigor < 1} className="rounded border border-borda px-2 py-1 text-secondary-foreground hover:bg-secondary/10 disabled:opacity-30" title="−1 LT">−1</button>
-                  <button onClick={() => aoMudarSaldo(saldoEmVigor + 1)} disabled={salvando} className="rounded border border-primary px-2 py-1 text-primary hover:bg-primary/10" title="+1 LT">+1</button>
-                  <button onClick={() => aoMudarSaldo(saldoEmVigor + 10)} disabled={salvando} className="rounded border border-primary px-2 py-1 text-primary hover:bg-primary/10" title="+10 LT">+10</button>
-                  <span className="text-xs text-muted ml-2">Ajuste direto (Mestre/Jogador)</span>
-                </div>
-              )}
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <button onClick={() => aoMudarSaldo(saldoEmVigor - 10)} disabled={saldoEmVigor < 10} className="rounded border border-borda px-2 py-1 text-secondary-foreground hover:bg-secondary/10 disabled:opacity-30" title="−10 LT">−10</button>
+                <button onClick={() => aoMudarSaldo(saldoEmVigor - 1)} disabled={saldoEmVigor < 1} className="rounded border border-borda px-2 py-1 text-secondary-foreground hover:bg-secondary/10 disabled:opacity-30" title="−1 LT">−1</button>
+                <button onClick={() => aoMudarSaldo(saldoEmVigor + 1)} className="rounded border border-primary px-2 py-1 text-primary hover:bg-primary/10" title="+1 LT">+1</button>
+                <button onClick={() => aoMudarSaldo(saldoEmVigor + 10)} className="rounded border border-primary px-2 py-1 text-primary hover:bg-primary/10" title="+10 LT">+10</button>
+                <span className="text-xs text-muted ml-2">Ajuste direto (Mestre/Jogador)</span>
+              </div>
             </div>
 
             {/* Carga / Slots */}
@@ -1477,8 +1268,8 @@ export default function FichaClient() {
                       <div className="flex items-center gap-1">
                         <button
                           onClick={() => aoMudarQuantidade(e.id, -1)}
-                          disabled={!editando || salvando || e.quantidade <= 1}
-                          title={editando ? "Reduzir quantidade (em 1 remove o item)" : "Ative a edição para ajustar"}
+                          disabled={e.quantidade <= 1}
+                          title="Reduzir quantidade"
                           className="rounded border border-borda w-7 h-7 text-sm font-medium text-secondary-foreground hover:bg-secondary/10 disabled:opacity-30 disabled:cursor-not-allowed"
                         >
                           −
@@ -1486,8 +1277,7 @@ export default function FichaClient() {
                         <span className="w-8 text-center text-sm font-medium text-foreground tabular-nums">{e.quantidade}</span>
                         <button
                           onClick={() => aoMudarQuantidade(e.id, 1)}
-                          disabled={!editando || salvando}
-                          title={editando ? "Aumentar quantidade" : "Ative a edição para ajustar"}
+                          title="Aumentar quantidade"
                           className="rounded border border-borda w-7 h-7 text-sm font-medium text-secondary-foreground hover:bg-secondary/10 disabled:opacity-30 disabled:cursor-not-allowed"
                         >
                           +
@@ -1495,25 +1285,22 @@ export default function FichaClient() {
                       </div>
 
                       {/* Equipado toggle */}
-                      {editando && (
-                        <button
-                          onClick={() => aoAlternarEquipado(e.id)}
-                          className={`rounded border px-2 py-1 text-xs font-medium whitespace-nowrap ${
-                            e.equipado
-                              ? "border-secondary bg-secondary/10 text-secondary-foreground"
-                              : "border-borda text-muted hover:border-secondary hover:text-secondary-foreground"
-                          }`}
-                          title={e.equipado ? "Desequipar" : "Equipar"}
-                        >
-                          {e.equipado ? "Equipado" : "Equipar"}
-                        </button>
-                      )}
+                      <button
+                        onClick={() => aoAlternarEquipado(e.id)}
+                        className={`rounded border px-2 py-1 text-xs font-medium whitespace-nowrap ${
+                          e.equipado
+                            ? "border-secondary bg-secondary/10 text-secondary-foreground"
+                            : "border-borda text-muted hover:border-secondary hover:text-secondary-foreground"
+                        }`}
+                        title={e.equipado ? "Desequipar" : "Equipar"}
+                      >
+                        {e.equipado ? "Equipado" : "Equipar"}
+                      </button>
 
                       {/* Remover */}
                       <button
                         onClick={() => aoRemoverItem(e.id)}
-                        disabled={!editando || salvando}
-                        title={editando ? "Remover do inventário" : "Ative a edição para remover"}
+                        title="Remover do inventário"
                         className="rounded border border-sangue/30 w-7 h-7 text-sm font-medium text-sangue hover:bg-sangue/10 disabled:opacity-30 disabled:cursor-not-allowed"
                       >
                         ✕
@@ -1567,7 +1354,6 @@ export default function FichaClient() {
                           </div>
                           <button
                             onClick={() => aoComprarDoCatalogo(item)}
-                            disabled={salvando}
                             className="shrink-0 rounded border border-primary px-3 py-1 text-xs font-medium text-primary hover:bg-primary/10 disabled:opacity-50"
                           >
                             Comprar
@@ -1581,10 +1367,13 @@ export default function FichaClient() {
             </div>
           </div>
 
-          {/* Item personalizado (modo edição) */}
-          {editando && (
-            <div className="space-y-2 pt-2 border-t border-borda">
-              <h4 className="font-display text-md font-semibold text-foreground border-b border-borda pb-1">Item personalizado (adicionar direto ao inventário)</h4>
+          {/* Item personalizado */}
+          <details className="space-y-2 pt-2 border-t border-borda">
+            <summary className="cursor-pointer font-medium text-secondary-foreground flex items-center gap-2 py-1">
+              <span className="text-xs">▸</span>
+              <span className="font-display text-md font-semibold text-foreground">Item personalizado (adicionar direto ao inventário)</span>
+            </summary>
+            <div className="space-y-2 pt-2">
               <p className="text-xs text-muted mb-2">Não custa LT; entra direto no inventário. Útil para itens concedidos pelo Mestre ou criados na mesa.</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                 <input
@@ -1634,14 +1423,14 @@ export default function FichaClient() {
                 />
                 <button
                   onClick={aoAdicionarPersonalizado}
-                  disabled={!customNome.trim() || salvando}
+                  disabled={!customNome.trim()}
                   className="rounded bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
                 >
                   Adicionar ao inventário
                 </button>
               </div>
             </div>
-          )}
+          </details>
 
           {/* ──────────────────────────────────────────────────────────────
                ALQUIMIA
@@ -1680,9 +1469,9 @@ export default function FichaClient() {
                               const novo = removerIngredientes(ficha.alquimia, [{ ingredienteId: ing.id, quantidade: 1 }]);
                               aoMudarCampo({ alquimia: novo });
                             }}
-                            disabled={!editando || salvando}
+                            disabled={ing.quantidade <= 0}
                             className="rounded border border-borda w-7 h-7 text-sm font-medium text-secondary-foreground hover:bg-secondary/10 disabled:opacity-30"
-                            title={editando ? "Remover 1" : "Ative a edição para ajustar"}
+                            title="Remover 1"
                           >
                             −
                           </button>
@@ -1692,9 +1481,8 @@ export default function FichaClient() {
                               const novo = adicionarIngredientes(ficha.alquimia, [{ ingredienteId: ing.id, quantidade: 1 }]);
                               aoMudarCampo({ alquimia: novo });
                             }}
-                            disabled={!editando || salvando}
                             className="rounded border border-borda w-7 h-7 text-sm font-medium text-secondary-foreground hover:bg-secondary/10 disabled:opacity-30"
-                            title={editando ? "Adicionar 1" : "Ative a edição para ajustar"}
+                            title="Adicionar 1"
                           >
                             +
                           </button>
@@ -1772,7 +1560,7 @@ export default function FichaClient() {
                       aoMudarCampo({ alquimia: novo });
                     }
                   }}
-                  disabled={salvando || !formColetaIngredienteId}
+                  disabled={!formColetaIngredienteId}
                   className="rounded border border-primary px-3 py-1.5 text-sm font-medium text-primary hover:bg-primary/10 disabled:opacity-50"
                 >
                   Rolar coleta
@@ -1859,7 +1647,7 @@ export default function FichaClient() {
                       aoMudarCampo({ alquimia: novo });
                     }
                   }}
-                  disabled={salvando || !formPreparoReceitaId}
+                  disabled={!formPreparoReceitaId}
                   className="rounded border border-primary px-3 py-1.5 text-sm font-medium text-primary hover:bg-primary/10 disabled:opacity-50"
                 >
                   Preparar
@@ -1913,9 +1701,9 @@ export default function FichaClient() {
                               const novo = removerMateriais(ficha.sucata, [{ materialId: mat.id, quantidade: 1 }]);
                               aoMudarCampo({ sucata: novo });
                             }}
-                            disabled={!editando || salvando}
+                            disabled={mat.quantidade <= 0}
                             className="rounded border border-borda w-7 h-7 text-sm font-medium text-secondary-foreground hover:bg-secondary/10 disabled:opacity-30"
-                            title={editando ? "Remover 1" : "Ative a edição para ajustar"}
+                            title="Remover 1"
                           >
                             −
                           </button>
@@ -1925,9 +1713,8 @@ export default function FichaClient() {
                               const novo = adicionarMateriais(ficha.sucata, [{ materialId: mat.id, quantidade: 1 }]);
                               aoMudarCampo({ sucata: novo });
                             }}
-                            disabled={!editando || salvando}
                             className="rounded border border-borda w-7 h-7 text-sm font-medium text-secondary-foreground hover:bg-secondary/10 disabled:opacity-30"
-                            title={editando ? "Adicionar 1" : "Ative a edição para ajustar"}
+                            title="Adicionar 1"
                           >
                             +
                           </button>
@@ -2005,7 +1792,7 @@ export default function FichaClient() {
                       aoMudarCampo({ sucata: novo });
                     }
                   }}
-                  disabled={salvando || !formColetaSucataMaterialId}
+                  disabled={!formColetaSucataMaterialId}
                   className="rounded border border-primary px-3 py-1.5 text-sm font-medium text-primary hover:bg-primary/10 disabled:opacity-50"
                 >
                   Rolar coleta
@@ -2084,7 +1871,7 @@ export default function FichaClient() {
                       aoMudarCampo({ sucata: novo });
                     }
                   }}
-                  disabled={salvando || !formDesmontagemMaterialId}
+                  disabled={!formDesmontagemMaterialId}
                   className="rounded border border-primary px-3 py-1.5 text-sm font-medium text-primary hover:bg-primary/10 disabled:opacity-50"
                 >
                   Rolar desmontagem
@@ -2182,7 +1969,7 @@ export default function FichaClient() {
                       aoMudarCampo({ sucata: novo, equipamentos: equipamentosAtualizados });
                     }
                   }}
-                  disabled={salvando || !formFabricacaoReceitaId}
+                  disabled={!formFabricacaoReceitaId}
                   className="rounded border border-primary px-3 py-1.5 text-sm font-medium text-primary hover:bg-primary/10 disabled:opacity-50"
                 >
                   Fabricar
@@ -2241,7 +2028,7 @@ export default function FichaClient() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 onClick={() => aoMudarCansaco(-1)}
-                disabled={salvando || ficha.cansaco <= 0}
+                disabled={ficha.cansaco <= 0}
                 title="Reduzir Cansaço (descanso/recuperação)"
                 className="rounded border border-borda w-9 h-9 text-lg font-medium text-secondary-foreground hover:bg-secondary/10 disabled:opacity-30 disabled:cursor-not-allowed"
               >
@@ -2252,7 +2039,7 @@ export default function FichaClient() {
                   <button
                     key={n}
                     onClick={() => aoMudarCansaco(n - ficha.cansaco)}
-                    disabled={salvando || ficha.cansaco === n}
+                    disabled={ficha.cansaco === n}
                     className={`w-10 h-10 text-sm font-semibold rounded transition-colors ${
                       ficha.cansaco === n
                         ? "bg-secondary text-secondary-foreground border-secondary"
@@ -2266,7 +2053,7 @@ export default function FichaClient() {
               </div>
               <button
                 onClick={() => aoMudarCansaco(1)}
-                disabled={salvando || ficha.cansaco >= NIVEL_CANSSACO_MAXIMO}
+                disabled={ficha.cansaco >= NIVEL_CANSSACO_MAXIMO}
                 title="Aumentar Cansaço (fadiga/fome/sede)"
                 className="rounded border border-borda w-9 h-9 text-lg font-medium text-secondary-foreground hover:bg-secondary/10 disabled:opacity-30 disabled:cursor-not-allowed"
               >
@@ -2327,26 +2114,24 @@ export default function FichaClient() {
               <p className="text-sm text-foreground">{REGRA_PROVISOES[ficha.provisoes]}</p>
             </div>
 
-            {/* Seletor de estado (apenas em edição) */}
-            {editando && (
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm text-muted">Estado da reserva:</span>
-                {ESTADOS_PROVISOES.map((e) => (
-                  <button
-                    key={e}
-                    onClick={() => aoMudarProvisoes(e)}
-                    disabled={salvando || ficha.provisoes === e}
-                    className={`rounded border px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors ${
-                      ficha.provisoes === e
-                        ? "bg-secondary border-secondary text-secondary-foreground"
-                        : "border-borda bg-background text-foreground hover:border-secondary hover:text-secondary-foreground"
-                    }`}
-                  >
-                    {ROTULO_PROVISOES[e]}
-                  </button>
-                ))}
-              </div>
-            )}
+            {/* Seletor de estado */}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm text-muted">Estado da reserva:</span>
+              {ESTADOS_PROVISOES.map((e) => (
+                <button
+                  key={e}
+                  onClick={() => aoMudarProvisoes(e)}
+                  disabled={ficha.provisoes === e}
+                  className={`rounded border px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors ${
+                    ficha.provisoes === e
+                      ? "bg-secondary border-secondary text-secondary-foreground"
+                      : "border-borda bg-background text-foreground hover:border-secondary hover:text-secondary-foreground"
+                  }`}
+                >
+                  {ROTULO_PROVISOES[e]}
+                </button>
+              ))}
+            </div>
 
             {/* Alerta de risco ativo */}
             {provisoesEmRisco(ficha.provisoes) && (
@@ -2376,47 +2161,41 @@ export default function FichaClient() {
                       <span className="font-medium text-secondary-foreground truncate">{r.nome}</span>
                       <div className="text-sm text-muted mt-0.5">{r.quantidade} {r.unidade}</div>
                     </div>
-                    {editando && (
-                      <div className="flex items-center gap-1">
-                        <button
-                          onClick={() => aoAbrirEditarRecurso(r)}
-                          disabled={salvando}
-                          className="rounded border border-borda w-7 h-7 text-sm font-medium text-foreground hover:bg-secondary/10 disabled:opacity-30"
-                          title="Editar recurso"
-                        >
-                          ✎
-                        </button>
-                        <button
-                          onClick={() => aoRemoverRecurso(r.id)}
-                          disabled={salvando}
-                          className="rounded border border-sangue/30 w-7 h-7 text-sm font-medium text-sangue hover:bg-sangue/10 disabled:opacity-30"
-                          title="Remover recurso"
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    )}
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => aoAbrirEditarRecurso(r)}
+                        className="rounded border border-borda w-7 h-7 text-sm font-medium text-foreground hover:bg-secondary/10 disabled:opacity-30"
+                        title="Editar recurso"
+                      >
+                        ✎
+                      </button>
+                      <button
+                        onClick={() => aoRemoverRecurso(r.id)}
+                        className="rounded border border-sangue/30 w-7 h-7 text-sm font-medium text-sangue hover:bg-sangue/10 disabled:opacity-30"
+                        title="Remover recurso"
+                      >
+                        ✕
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
             )}
-            {/* Cadastrar recurso — ação sempre visível (encontrável sem ativar edição);
-                editar/remover continuam exigindo o modo de edição */}
+            {/* Cadastrar recurso */}
             <button
               className="w-full rounded border border-primary px-3 py-2 text-sm text-primary hover:bg-primary/10 disabled:opacity-50"
               onClick={aoAbrirAdicionarRecurso}
-              disabled={salvando}
               aria-label="Cadastrar novo recurso pessoal"
             >
               + Cadastrar recurso
             </button>
 
             {/* Modal Adicionar/Editar Recurso — glass panel */}
-            {editandoRecursoId && (
+            {recursoModalId && (
               <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={aoFecharModalRecurso} role="dialog" aria-modal="true" aria-labelledby="modal-recurso-titulo">
                 <div className="w-full max-w-md glass-panel rounded-xl p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
                   <h3 id="modal-recurso-titulo" className="font-display text-lg font-semibold text-foreground">
-                    {editandoRecursoId === "novo" ? "Adicionar Recurso Pessoal" : "Editar Recurso Pessoal"}
+                    {recursoModalId === "novo" ? "Adicionar Recurso Pessoal" : "Editar Recurso Pessoal"}
                   </h3>
                   <div className="space-y-3">
                     <label className="block text-sm">
@@ -2465,10 +2244,10 @@ export default function FichaClient() {
                     </button>
                     <button
                       onClick={aoSalvarRecurso}
-                      disabled={salvando || !recursoFormNome.trim()}
+                      disabled={!recursoFormNome.trim()}
                       className="rounded border border-primary px-3 py-2 text-sm font-medium text-primary hover:bg-primary/10 disabled:opacity-50"
                     >
-                      {editandoRecursoId === "novo" ? "Adicionar" : "Salvar"}
+                      {recursoModalId === "novo" ? "Adicionar" : "Salvar"}
                     </button>
                   </div>
                 </div>
@@ -2539,7 +2318,6 @@ export default function FichaClient() {
               <button
                 type="button"
                 onClick={aoTestarViagem}
-                disabled={salvando}
                 className="rounded border border-primary bg-primary/10 px-4 py-2 text-sm font-medium text-primary hover:bg-primary/20 transition-colors"
               >
                 Rolar Teste de Viagem (3d6)
@@ -2548,7 +2326,6 @@ export default function FichaClient() {
                 <button
                   type="button"
                   onClick={aoLimparResultadoViagem}
-                  disabled={salvando}
                   className="rounded border border-borda px-3 py-2 text-sm text-muted hover:bg-borda/50 transition-colors"
                 >
                   Limpar
@@ -2588,16 +2365,13 @@ export default function FichaClient() {
           <section className="rounded border border-borda bg-superficie/50 p-4 space-y-3">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <h4 className="font-display text-md font-semibold text-foreground">Sinais da Mata</h4>
-              {editando && (
-                <button
-                  type="button"
-                  onClick={aoAbrirAdicionarSinalMata}
-                  disabled={salvando}
-                  className="rounded border border-primary px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/10 transition-colors"
-                >
-                  + Adicionar Sinal
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={aoAbrirAdicionarSinalMata}
+                className="rounded border border-primary px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/10 transition-colors"
+              >
+                + Adicionar Sinal
+              </button>
             </div>
             <p className="text-xs text-muted">{REGRA_GERAL_SINAIS_MATA}</p>
 
@@ -2618,26 +2392,22 @@ export default function FichaClient() {
                           <li key={sinal.id} className="rounded border border-borda/50 bg-superficie/30 p-3 space-y-1">
                             <div className="flex items-start justify-between gap-2">
                               <p className="text-sm text-foreground flex-1">{sinal.descricao}</p>
-                              {editando && (
-                                <div className="flex items-center gap-1 shrink-0">
-                                  <button
-                                    onClick={() => aoAbrirEditarSinalMata(sinal)}
-                                    disabled={salvando}
-                                    className="rounded border border-borda w-7 h-7 text-sm font-medium text-foreground hover:bg-secondary/10 disabled:opacity-30"
-                                    title="Editar sinal"
-                                  >
-                                    ✎
-                                  </button>
-                                  <button
-                                    onClick={() => aoRemoverSinalMata(sinal.id)}
-                                    disabled={salvando}
-                                    className="rounded border border-sangue/30 w-7 h-7 text-sm font-medium text-sangue hover:bg-sangue/10 disabled:opacity-30"
-                                    title="Remover sinal"
-                                  >
-                                    ✕
-                                  </button>
-                                </div>
-                              )}
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  onClick={() => aoAbrirEditarSinalMata(sinal)}
+                                  className="rounded border border-borda w-7 h-7 text-sm font-medium text-foreground hover:bg-secondary/10 disabled:opacity-30"
+                                  title="Editar sinal"
+                                >
+                                  ✎
+                                </button>
+                                <button
+                                  onClick={() => aoRemoverSinalMata(sinal.id)}
+                                  className="rounded border border-sangue/30 w-7 h-7 text-sm font-medium text-sangue hover:bg-sangue/10 disabled:opacity-30"
+                                  title="Remover sinal"
+                                >
+                                  ✕
+                                </button>
+                              </div>
                             </div>
                             {sinal.local && (
                               <p className="text-xs text-muted">📍 {sinal.local}</p>
@@ -2659,11 +2429,10 @@ export default function FichaClient() {
               <p className="text-sm text-muted text-center py-4">Nenhum Sinal da Mata registrado.</p>
             )}
 
-            {editando && (ficha.sinaisMata?.length ?? 0) > 0 && (
+            {(ficha.sinaisMata?.length ?? 0) > 0 && (
               <button
                 type="button"
                 onClick={aoLimparSinaisMata}
-                disabled={salvando}
                 className="w-full rounded border border-sangue/40 bg-sangue/10 px-3 py-2 text-sm font-medium text-sangue hover:bg-sangue/20 transition-colors"
               >
                 Limpar todos os Sinais da Mata
@@ -2671,11 +2440,11 @@ export default function FichaClient() {
             )}
 
             {/* Modal Adicionar/Editar Sinal da Mata — glass panel */}
-            {editandoSinalMataId && (
+            {sinalModalId && (
               <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={aoFecharModalSinalMata} role="dialog" aria-modal="true" aria-labelledby="modal-sinal-mata-titulo">
                 <div className="w-full max-w-md glass-panel rounded-xl p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
                   <h3 id="modal-sinal-mata-titulo" className="font-display text-lg font-semibold text-foreground">
-                    {editandoSinalMataId === "novo" ? "Adicionar Sinal da Mata" : "Editar Sinal da Mata"}
+                    {sinalModalId === "novo" ? "Adicionar Sinal da Mata" : "Editar Sinal da Mata"}
                   </h3>
                   <div className="space-y-3">
                     <label className="block text-sm">
@@ -2734,10 +2503,10 @@ export default function FichaClient() {
                     </button>
                     <button
                       onClick={aoSalvarSinalMata}
-                      disabled={salvando || !sinalFormDescricao.trim()}
+                      disabled={!sinalFormDescricao.trim()}
                       className="rounded border border-primary px-3 py-2 text-sm font-medium text-primary hover:bg-primary/10 disabled:opacity-50"
                     >
-                      {editandoSinalMataId === "novo" ? "Adicionar" : "Salvar"}
+                      {sinalModalId === "novo" ? "Adicionar" : "Salvar"}
                     </button>
                   </div>
                 </div>
@@ -2844,7 +2613,6 @@ export default function FichaClient() {
                           type="checkbox"
                           checked={estado.ativa}
                           onChange={(e) => aoAlternarCondicao(definicao.id, e.target.checked)}
-                          disabled={salvando}
                           className="mt-1 h-4 w-4 shrink-0 accent-primary cursor-pointer"
                           aria-label={`${estado.ativa ? "Desativar" : "Ativar"} condição ${definicao.nome}`}
                         />
@@ -2857,7 +2625,6 @@ export default function FichaClient() {
                               type="text"
                               value={estado.duracao}
                               onChange={(e) => aoMudarDuracaoCondicao(definicao.id, e.target.value)}
-                              disabled={salvando}
                               placeholder="Duração: 3 rodadas, 1 cena, até curar…"
                               className="rounded border border-borda bg-superficie px-2 py-1 text-xs text-foreground placeholder:text-muted/60 focus:border-primary focus:outline-none w-56 max-w-full"
                             />
@@ -2882,10 +2649,10 @@ export default function FichaClient() {
       }
 
       case "rituais": {
-        const tradicao = classeEmVigor;
+        const tradicao = ficha.classe;
         const seivaAtual = ficha.statusAtuais.seiva;
         // Máximo de Seiva: 3 + Saber + Vontade (mesma fórmula dos status máximos).
-        const maxSeiva = 3 + atributosEmVigor.saber + atributosEmVigor.vontade;
+        const maxSeiva = 3 + ficha.atributos.saber + ficha.atributos.vontade;
         const usadosNaCena = quantosUsadosNaCena(ficha.rituais);
 
         // Filtro: por padrão só a tradição do personagem; toggle inspeciona todas.
@@ -2962,7 +2729,6 @@ export default function FichaClient() {
                 <button
                   type="button"
                   onClick={aoEncerrarCena}
-                  disabled={salvando}
                   className="rounded border border-amarelo/40 px-2 py-1 text-xs text-amarelo transition-colors hover:bg-amarelo/10 disabled:opacity-50"
                   title="Limpa os indicadores &quot;usado na cena&quot; de todos os rituais"
                 >
@@ -3047,7 +2813,7 @@ export default function FichaClient() {
                           <button
                             type="button"
                             onClick={() => aoConjurarRitual(def.id)}
-                            disabled={salvando || usadoNaCena}
+                            disabled={usadoNaCena}
                             className={`ritual-card__conjure-btn ${
                               seivaSuficiente && !usadoNaCena
                                 ? "ritual-card__conjure-btn--ready"
@@ -3069,7 +2835,6 @@ export default function FichaClient() {
                               type="checkbox"
                               checked={usadoNaCena}
                               onChange={() => aoAlternarUsadoNaCena(def.id)}
-                              disabled={salvando}
                               className="h-4 w-4 accent-amarelo"
                             />
                             <span className="text-xs whitespace-nowrap text-muted">Usado na cena</span>
@@ -3135,8 +2900,7 @@ export default function FichaClient() {
                 {pi.pool === 0 && pi.maximoRecomendado === 0 && (
                   <button
                     type="button"
-                    onClick={() => { setFormMaximoPI(3); setEditandoMaximoPI(true); }}
-                    disabled={salvando}
+                    onClick={() => { setFormMaximoPI(3); setAjustandoMaximoPI(true); }}
                     className="rounded border border-primary bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/20 transition-colors"
                   >
                     Iniciar Investigação
@@ -3147,7 +2911,6 @@ export default function FichaClient() {
                     <button
                       type="button"
                       onClick={aoEncerrarInvestigacao}
-                      disabled={salvando}
                       className="rounded border border-sangue/40 bg-sangue/10 px-3 py-1.5 text-xs font-medium text-sangue hover:bg-sangue/20 transition-colors"
                       title="Encerra a investigação e reseta o pool de PI"
                     >
@@ -3155,8 +2918,7 @@ export default function FichaClient() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => { setFormMaximoPI(pi.maximoRecomendado); setEditandoMaximoPI(true); }}
-                      disabled={salvando}
+                      onClick={() => { setFormMaximoPI(pi.maximoRecomendado); setAjustandoMaximoPI(true); }}
                       className="rounded border border-borda bg-superficie px-3 py-1.5 text-xs font-medium text-muted hover:bg-borda/50 transition-colors"
                       title="Ajusta o máximo recomendado (referência visual)"
                     >
@@ -3164,7 +2926,7 @@ export default function FichaClient() {
                     </button>
                   </>
                 )}
-                {editandoMaximoPI && (
+                {ajustandoMaximoPI && (
                   <div className="flex items-center gap-2">
                     <input
                       type="number"
@@ -3177,15 +2939,13 @@ export default function FichaClient() {
                     <button
                       type="button"
                       onClick={() => aoAjustarMaximoPI(formMaximoPI)}
-                      disabled={salvando}
                       className="rounded border border-primary bg-primary/10 px-2 py-1 text-xs text-primary hover:bg-primary/20"
                     >
                       OK
                     </button>
                     <button
                       type="button"
-                      onClick={() => setEditandoMaximoPI(false)}
-                      disabled={salvando}
+                      onClick={() => setAjustandoMaximoPI(false)}
                       className="rounded border border-borda bg-superficie px-2 py-1 text-xs text-muted hover:bg-borda/50"
                     >
                       Cancelar
@@ -3200,7 +2960,6 @@ export default function FichaClient() {
               <button
                 type="button"
                 onClick={() => aoGanharPI(1)}
-                disabled={salvando}
                 className="rounded border border-primary bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/20 transition-colors"
                 title="Ganha 1 PI (pista, conexão, revelação)"
               >
@@ -3209,7 +2968,6 @@ export default function FichaClient() {
               <button
                 type="button"
                 onClick={() => aoGanharPI(2)}
-                disabled={salvando}
                 className="rounded border border-primary bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/20 transition-colors"
                 title="Ganha 2 PI (conexão importante, revelação maior)"
               >
@@ -3218,7 +2976,6 @@ export default function FichaClient() {
               <button
                 type="button"
                 onClick={() => aoGanharPI(3)}
-                disabled={salvando}
                 className="rounded border border-primary bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/20 transition-colors"
                 title="Ganha 3 PI (revelação crucial, final de arco)"
               >
@@ -3252,7 +3009,7 @@ export default function FichaClient() {
                       <button
                         type="button"
                         onClick={() => aoGastarPI(id)}
-                        disabled={salvando || pi.pool < CUSTO_PI_HABILIDADE[id]}
+                        disabled={pi.pool < CUSTO_PI_HABILIDADE[id]}
                         className={`rounded border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors shrink-0 ${
                           pi.pool >= CUSTO_PI_HABILIDADE[id]
                             ? "border-primary bg-primary/10 text-primary hover:bg-primary/20"
@@ -3358,9 +3115,6 @@ export default function FichaClient() {
             </span>
           )}
         </div>
-        <button onClick={aoAlternarEdicao} disabled={salvando} className="rounded border border-primary px-4 py-2 text-sm font-medium text-primary hover:bg-primary/10 disabled:opacity-50 flex-shrink-0">
-          {editando ? "Cancelar" : "Editar"}
-        </button>
       </header>
 
       {/* Cabeçalho/Resumo superior sempre visível — glass panel */}
@@ -3391,7 +3145,7 @@ export default function FichaClient() {
                       {iniciaisRetrato(ficha.nome)}
                     </div>
                   ) : null}
-                  {editando && isUrlRetratoValida(ficha.retrato?.url) && !retratoErro && (
+                  {isUrlRetratoValida(ficha.retrato?.url) && !retratoErro && (
                     <button
                       type="button"
                       onClick={aoLimparRetrato}
@@ -3407,46 +3161,49 @@ export default function FichaClient() {
 
               {/* Info principal */}
               <div className="space-y-3 sm:pt-2">
-                {editando ? (
-                  <div className="space-y-3">
+                <div className="space-y-3">
+                  <CampoInline
+                    rotulo="Nome *"
+                    valor={ficha.nome}
+                    aoMudar={(nome) => aoMudarCampo({ nome: nome.trim() ? nome : ficha.nome })}
+                    maxLength={40}
+                    required
+                    placeholder="Nome do personagem"
+                  />
+                  <label className="block text-sm">
+                    <span className="text-muted">Tradição Mágica (classe)</span>
+                    <select value={ficha.classe ?? ""} onChange={(e) => aoMudarClasse((e.target.value || null) as Classe | null)} className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none">
+                      <option value="">Nenhuma</option>
+                      <optgroup label="Bruxarias">
+                        {CLASSES.filter((c) => c.startsWith("bruxaria-")).map((c) => (
+                          <option key={c} value={c} className="text-secondary-foreground">{ROTULO_CLASSE[c]}</option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="Ciganas">
+                        {CLASSES.filter((c) => c.startsWith("cigana-")).map((c) => (
+                          <option key={c} value={c} className="text-secondary-foreground">{ROTULO_CLASSE[c]}</option>
+                        ))}
+                      </optgroup>
+                    </select>
+                  </label>
+                  {/* Afinidade Elemental — apenas classes elementais */}
+                  {ficha.classe && CLASSE_POR_ID[ficha.classe]?.pedeAfinidade && (
                     <label className="block text-sm">
-                      <span className="text-muted">Nome *</span>
-                      <input value={formNome} onChange={(e) => setFormNome(e.target.value)} required maxLength={40} className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted/50 focus:border-primary focus:outline-none" />
-                    </label>
-                    <label className="block text-sm">
-                      <span className="text-muted">Tradição Mágica (classe)</span>
-                      <select value={formClasse ?? ""} onChange={(e) => setFormClasse((e.target.value || null) as Classe | null)} className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none">
-                        <option value="">Nenhuma</option>
-                        <optgroup label="Bruxarias">
-                          {CLASSES.filter((c) => c.startsWith("bruxaria-")).map((c) => (
-                            <option key={c} value={c} className="text-secondary-foreground">{ROTULO_CLASSE[c]}</option>
-                          ))}
-                        </optgroup>
-                        <optgroup label="Ciganas">
-                          {CLASSES.filter((c) => c.startsWith("cigana-")).map((c) => (
-                            <option key={c} value={c} className="text-secondary-foreground">{ROTULO_CLASSE[c]}</option>
-                          ))}
-                        </optgroup>
+                      <span className="text-muted">Afinidade Elemental *</span>
+                      <select
+                        value={ficha.afinidadeElemental ?? ""}
+                        onChange={(e) => aoMudarCampo({ afinidadeElemental: (e.target.value || null) as AfinidadeElemental | null })}
+                        className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
+                      >
+                        <option value="">Selecione...</option>
+                        <option value="terra">Terra</option>
+                        <option value="agua">Água</option>
+                        <option value="fogo">Fogo</option>
+                        <option value="ar">Ar</option>
                       </select>
+                      <p className="mt-1 text-xs text-muted">Obrigatório para Bruxa Elemental e Cigana Elemental.</p>
                     </label>
-                    {/* Afinidade Elemental — apenas classes elementais */}
-                    {formClasse && CLASSE_POR_ID[formClasse]?.pedeAfinidade && (
-                      <label className="block text-sm">
-                        <span className="text-muted">Afinidade Elemental *</span>
-                        <select
-                          value={formAfinidadeElemental ?? ""}
-                          onChange={(e) => setFormAfinidadeElemental((e.target.value || null) as AfinidadeElemental | null)}
-                          className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
-                        >
-                          <option value="">Selecione...</option>
-                          <option value="terra">Terra</option>
-                          <option value="agua">Água</option>
-                          <option value="fogo">Fogo</option>
-                          <option value="ar">Ar</option>
-                        </select>
-                        <p className="mt-1 text-xs text-muted">Obrigatório para Bruxa Elemental e Cigana Elemental.</p>
-                      </label>
-                    )}
+                  )}
                     <label className="block text-sm">
                       <span className="text-muted">Retrato</span>
                       {/* Input oculto — acionado via ref pelos botões */}
@@ -3455,19 +3212,19 @@ export default function FichaClient() {
                         type="file"
                         accept="image/*"
                         onChange={aoMudarRetratoFile}
-                        disabled={salvando || retratoEnviando}
+                        disabled={retratoEnviando}
                         className="sr-only"
                         aria-label="Selecionar arquivo de retrato do dispositivo"
                       />
                       <div className="mt-1 space-y-3">
                         {/* Botões principais — estilo nature/witchcraft/horror */}
                         <div className="flex flex-wrap items-center gap-2">
-                          {(!formRetratoUrl && !formRetratoPreview) ? (
+                          {(!ficha.retrato?.url && !formRetratoPreview) ? (
                             // Sem retrato: botão principal "Importar"
                             <button
                               type="button"
                               onClick={() => retratoInputRef.current?.click()}
-                              disabled={salvando || retratoEnviando}
+                              disabled={retratoEnviando}
                               className="rounded border border-primary bg-primary/10 px-4 py-2 text-sm font-medium text-primary hover:bg-primary/20 disabled:opacity-50 transition-colors"
                             >
                               Importar foto do dispositivo
@@ -3478,7 +3235,7 @@ export default function FichaClient() {
                               <button
                                 type="button"
                                 onClick={() => retratoInputRef.current?.click()}
-                                disabled={salvando || retratoEnviando}
+                                disabled={retratoEnviando}
                                 className="rounded border border-borda bg-background px-4 py-2 text-sm font-medium text-foreground hover:bg-secondary/10 disabled:opacity-50 transition-colors"
                               >
                                 Trocar foto
@@ -3486,7 +3243,7 @@ export default function FichaClient() {
                               <button
                                 type="button"
                                 onClick={aoLimparRetrato}
-                                disabled={salvando || retratoEnviando}
+                                disabled={retratoEnviando}
                                 className="rounded border border-sangue/40 bg-sangue/10 px-4 py-2 text-sm font-medium text-sangue hover:bg-sangue/20 disabled:opacity-50 transition-colors"
                               >
                                 Remover foto
@@ -3526,25 +3283,19 @@ export default function FichaClient() {
                         </p>
                       </div>
                     </label>
-                    <label className="block text-sm">
-                      <span className="text-muted">Alt do retrato</span>
-                      <input value={formRetratoAlt} onChange={(e) => setFormRetratoAlt(e.target.value)} placeholder="Descrição da imagem" className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted/50 focus:border-primary focus:outline-none" />
-                    </label>
-                    <label className="block text-sm">
-                      <span className="text-muted">LT (Lótus)</span>
-                      <input type="number" value={formLt} onChange={(e) => setFormLt(Number(e.target.value) || 0)} min={0} className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none" />
-                    </label>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    <div className="flex flex-wrap items-center gap-3 text-sm">
-                      <span className="font-medium text-secondary-foreground">{ficha.classe ? ROTULO_CLASSE[ficha.classe] : "Sem classe"}</span>
-                      <span className="text-muted">|</span>
-                      <span className="text-muted">LT:</span>
-                      <span className="font-medium text-secondary-foreground">{ficha.lt}</span>
-                    </div>
-                  </div>
-                )}
+                  <CampoInline
+                    rotulo="Alt do retrato"
+                    valor={ficha.retrato?.alt ?? ""}
+                    aoMudar={(alt) => aoMudarCampo({ retrato: ficha.retrato ? { ...ficha.retrato, alt } : null })}
+                    placeholder="Descrição da imagem"
+                  />
+                  <CampoInlineNumero
+                    rotulo="LT (Lótus)"
+                    valor={ficha.lt}
+                    aoMudar={(lt) => aoMudarCampo({ lt })}
+                    minimo={0}
+                  />
+                </div>
 
           {/* Habilidades de Classe — sempre visível (também em edição); deriva de CLASSE_POR_ID */}
           {ficha.classe && CLASSE_POR_ID[ficha.classe] && (
@@ -3647,22 +3398,18 @@ export default function FichaClient() {
                 {/* Atributos resumo */}
                 <div className="grid grid-cols-4 gap-2 pt-2 border-t border-borda">
                   {([
-                    { key: "corpo", label: "Corpo", valor: editando ? formAtributos.corpo : ficha.atributos.corpo },
-                    { key: "instinto", label: "Instinto", valor: editando ? formAtributos.instinto : ficha.atributos.instinto },
-                    { key: "saber", label: "Saber", valor: editando ? formAtributos.saber : ficha.atributos.saber },
-                    { key: "vontade", label: "Vontade", valor: editando ? formAtributos.vontade : ficha.atributos.vontade },
+                    { key: "corpo", label: "Corpo", valor: ficha.atributos.corpo },
+                    { key: "instinto", label: "Instinto", valor: ficha.atributos.instinto },
+                    { key: "saber", label: "Saber", valor: ficha.atributos.saber },
+                    { key: "vontade", label: "Vontade", valor: ficha.atributos.vontade },
                   ] as const).map(({ key, label, valor }) => (
                     <div key={key} className="rounded border border-borda bg-background p-2 text-center">
                       <div className="text-xs text-muted uppercase tracking-wide">{label}</div>
-                      {editando ? (
-                        <div className="flex items-center justify-center gap-1 mt-1">
-                          <button onClick={() => aoMudarAtributo(key, -1)} disabled={salvando || (editando ? formAtributos[key] : ficha.atributos[key]) <= 0} className="rounded border border-borda w-7 h-7 text-sm font-medium text-secondary-foreground hover:bg-secondary/10 disabled:opacity-40">−</button>
-                          <span className="w-7 text-center text-lg font-semibold text-foreground">{valor}</span>
-                          <button onClick={() => aoMudarAtributo(key, 1)} disabled={salvando || (editando ? formAtributos[key] : ficha.atributos[key]) >= 5} className="rounded border border-borda w-7 h-7 text-sm font-medium text-secondary-foreground hover:bg-secondary/10 disabled:opacity-40">+</button>
-                        </div>
-                      ) : (
-                        <div className="text-2xl font-semibold text-foreground mt-1">{valor}</div>
-                      )}
+                      <div className="flex items-center justify-center gap-1 mt-1">
+                        <button onClick={() => aoMudarAtributo(key, -1)} disabled={ficha.atributos[key] <= 0} aria-label={`Reduzir ${label}`} className="rounded border border-borda w-7 h-7 text-sm font-medium text-secondary-foreground hover:bg-secondary/10 disabled:opacity-40">−</button>
+                        <span className="w-7 text-center text-lg font-semibold text-foreground tabular-nums">{valor}</span>
+                        <button onClick={() => aoMudarAtributo(key, 1)} disabled={ficha.atributos[key] >= 5} aria-label={`Aumentar ${label}`} className="rounded border border-borda w-7 h-7 text-sm font-medium text-secondary-foreground hover:bg-secondary/10 disabled:opacity-40">+</button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -3753,20 +3500,6 @@ export default function FichaClient() {
           {renderAba()}
         </div>
       </section>
-
-      {/* Botões de salvamento fixos no rodapé quando editando — glass panel */}
-      {editando && (
-        <footer className="fixed bottom-0 left-0 right-0 bg-background/95 backdrop-blur-sm border-t border-borda p-4 z-40">
-          <div className="max-w-4xl mx-auto flex items-center justify-end gap-3">
-            <span className="text-sm text-muted hidden sm:block">
-              Alterações não salvas
-            </span>
-            <button onClick={aoSalvar} disabled={salvando} className="rounded bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-wait disabled:opacity-60">
-              {salvando ? "Salvando..." : "Salvar alterações"}
-            </button>
-          </div>
-        </footer>
-      )}
     </main>
   );
 }
