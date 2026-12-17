@@ -52,7 +52,14 @@ export function downscaleImagem(
 ): Promise<Blob> {
   return new Promise((resolve, reject) => {
     const img = new Image();
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error("Falha ao carregar imagem para redimensionamento."));
+    };
+    const objectUrl = URL.createObjectURL(file);
     img.onload = () => {
+      // Libera o object URL assim que a imagem decodifica (não vazar memória).
+      URL.revokeObjectURL(objectUrl);
       const { width, height } = img;
       let novoWidth = width;
       let novoHeight = height;
@@ -100,8 +107,11 @@ export function downscaleImagem(
         webpQuality
       );
     };
-    img.onerror = () => reject(new Error("Falha ao carregar imagem para redimensionamento."));
-    img.src = URL.createObjectURL(file);
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error("Falha ao carregar imagem para redimensionamento."));
+    };
+    img.src = objectUrl;
   });
 }
 
@@ -135,8 +145,12 @@ export function uploadRetratoCloudinary(
   const { cloudName, uploadPreset } = config;
   const url = `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`;
 
+  // Nome de arquivo coerente com o tipo real do blob (evita .webp em JPEG/PNG).
+  const extensao =
+    file.type === "image/jpeg" ? "jpg" : file.type === "image/png" ? "png" : "webp";
+
   const formData = new FormData();
-  formData.append("file", file, "retrato.webp");
+  formData.append("file", file, `retrato.${extensao}`);
   formData.append("upload_preset", uploadPreset);
   // opcional: tags, folder, context, etc.
   formData.append("folder", "eclipse-rpg/retratos");

@@ -158,6 +158,7 @@ import {
 } from "@/lib/cloudinary";
 import Stepper from "@/components/ficha/stepper";
 import CampoInline, { CampoInlineNumero } from "@/components/ficha/campo-inline";
+import Modal from "@/components/ui/modal";
 
 /** Abas disponíveis na ficha — com banners do Grimório. */
 const ABAS = [
@@ -235,6 +236,14 @@ const ABAS = [
 
 type AbaId = (typeof ABAS)[number]["id"];
 
+/** Gera um id único fora do render (chamado só em eventos de clique). */
+function gerarIdUnico(prefixo: string): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `${prefixo}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
 export default function FichaClient() {
   const params = useParams();
   const router = useRouter();
@@ -255,7 +264,23 @@ export default function FichaClient() {
   const [formRetratoPreview, setFormRetratoPreview] = useState<string | null>(null);
   const [retratoEnviando, setRetratoEnviando] = useState(false);
   const [retratoErroMensagem, setRetratoErroMensagem] = useState<string | null>(null);
+  /** Erro de sincronização do retrato (NÃO fatal — não substitui a ficha, ver A5). */
+  const [retratoSyncErro, setRetratoSyncErro] = useState<string | null>(null);
   const retratoInputRef = useRef<HTMLInputElement>(null);
+
+  /** Rascunho do nome: permite apagar tudo enquanto digita; commita no blur/Enter (A8). */
+  const [nomeRascunho, setNomeRascunho] = useState<string | null>(null);
+
+  /** Commita o rascunho do nome: vazio restaura o último nome válido. */
+  const aoComitarNome = () => {
+    if (nomeRascunho === null) return;
+    const limpo = nomeRascunho.trim().slice(0, 40);
+    setNomeRascunho(null);
+    if (limpo && limpo !== ficha?.nome) {
+      aoMudarCampo({ nome: limpo });
+    }
+    // rascunho vazio → simplesmente descarta; o último nome válido volta a aparecer
+  };
 
   // ── Equipamentos: estados de feedback e formulário de item personalizado ──
   /** Mensagem de feedback de compra (sucesso/erro), limpa ao tentar de novo. */
@@ -367,6 +392,16 @@ export default function FichaClient() {
     salvar(fichaAtualizada); // debounced auto-save
   }, [salvar]);
 
+  /** Reset do erro de carregamento da imagem quando a URL do retrato muda. */
+  const urlRetratoAnteriorRef = useRef<string | null>(null);
+  const urlRetratoAtual = ficha?.retrato?.url ?? null;
+  useEffect(() => {
+    if (urlRetratoAnteriorRef.current !== urlRetratoAtual) {
+      urlRetratoAnteriorRef.current = urlRetratoAtual;
+      setRetratoErro(false);
+    }
+  }, [urlRetratoAtual]);
+
   if (!sessao) return null; // redirecionamento tratado no useEffect
 
   // Recalcula status máximos baseados nos atributos da ficha
@@ -392,10 +427,12 @@ export default function FichaClient() {
       return;
     }
 
-    // 2) Preview imediato (object URL do arquivo original) enquanto prepara upload
+    // 2) Preview imediato (object URL do arquivo original) APENAS durante o envio
     const previewUrl = URL.createObjectURL(file);
     setFormRetratoPreview(previewUrl);
     setRetratoErroMensagem(null);
+    setRetratoSyncErro(null);
+    setRetratoErro(false); // nova foto deve renderizar mesmo se a URL anterior falhou
     setRetratoEnviando(true);
 
     try {
@@ -415,10 +452,10 @@ export default function FichaClient() {
       // (não depende de botão salvar — edição direta na ficha).
       const url = resultado.secure_url!;
       const base = fichaRef.current;
-      const alt = (base?.retrato?.alt?.trim() || base?.nome.trim() || "Retrato do personagem").trim();
-      // Preview agora mostra a URL do Cloudinary (revoga object URL temporário)
-      URL.revokeObjectURL(previewUrl);
-      setFormRetratoPreview(url);
+      // Alt canônico gerado no upload: "<nome> — retrato do personagem".
+      // Nome só é usado AQUI; mudanças posteriores de nome não alteram o alt.
+      const nomeBase = base?.nome.trim() || "Retrato do personagem";
+      const alt = base?.nome.trim() ? `${nomeBase} — retrato do personagem` : "Retrato do personagem";
 
       if (base) {
         const fichaAtualizada: Ficha = {
@@ -431,14 +468,16 @@ export default function FichaClient() {
         try {
           await forcarSync(fichaId, fichaAtualizada);
         } catch {
-          setErro("A foto foi enviada, mas não foi possível salvar o retrato no servidor. Verifique sua conexão e tente novamente.");
+          // Não fatal: a foto está visível e o backup local existe (A5).
+          setRetratoSyncErro("A foto foi enviada, mas não foi possível salvar o retrato no servidor. Verifique sua conexão e tente novamente.");
         }
       }
     } catch (err) {
-      URL.revokeObjectURL(previewUrl);
       setRetratoErroMensagem(err instanceof Error ? err.message : "Erro desconhecido ao enviar a foto.");
-      setFormRetratoPreview(null);
     } finally {
+      // Preview era só do envio em andamento: limpa sempre (sucesso, erro ou remoção).
+      URL.revokeObjectURL(previewUrl);
+      setFormRetratoPreview(null);
       setRetratoEnviando(false);
       // limpa o input para permitir re-selecionar o mesmo arquivo
       if (retratoInputRef.current) {
@@ -456,6 +495,7 @@ export default function FichaClient() {
     if (!window.confirm("Remover o retrato do personagem?")) return;
     setFormRetratoPreview(null);
     setRetratoErroMensagem(null);
+    setRetratoSyncErro(null);
     setRetratoErro(false);
     const base = fichaRef.current;
     if (!base) return;
@@ -469,7 +509,19 @@ export default function FichaClient() {
     try {
       await forcarSync(fichaId, fichaAtualizada);
     } catch {
-      setErro("Não foi possível remover o retrato no servidor. Verifique sua conexão e tente novamente.");
+      setRetratoSyncErro("Não foi possível remover o retrato no servidor. Verifique sua conexão e tente novamente.");
+    }
+  };
+
+  /** Repete o forcarSync com a ficha mais recente do ref (alerta de sync do retrato). */
+  const aoTentarSyncRetratoNovamente = async () => {
+    const base = fichaRef.current;
+    if (!base) return;
+    setRetratoSyncErro(null);
+    try {
+      await forcarSync(fichaId, base);
+    } catch {
+      setRetratoSyncErro("Ainda não foi possível sincronizar com o servidor. A foto está salva neste dispositivo.");
     }
   };
 
@@ -651,10 +703,8 @@ export default function FichaClient() {
 
     let recursosAtualizados: typeof recursos;
     if (recursoModalId === "novo") {
-      // Criar novo
-      const novoId = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-        ? crypto.randomUUID()
-        : `rec-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+      // Criar novo — id gerado no clique (evento), não durante o render.
+      const novoId = gerarIdUnico("rec");
       recursosAtualizados = [
         ...recursos,
         { id: novoId, nome: recursoFormNome.trim(), quantidade: recursoFormQuantidade, unidade: recursoFormUnidade },
@@ -904,7 +954,9 @@ export default function FichaClient() {
             <div className="section-header">
               <h3 className="section-header__title">Atributos (0–5)</h3>
             </div>
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            {/* 1 coluna no mobile, 2 em telas médias, 4 em lg — o Stepper (2×44px + valor)
+                nunca espreme o card: cada chip ocupa a linha inteira quando necessário. */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {([
                 { key: "corpo", label: "Corpo", status: "Vitalidade", valorMax: statusMaximos.vitalidade },
                 { key: "instinto", label: "Instinto", status: "—", valorMax: null },
@@ -912,16 +964,15 @@ export default function FichaClient() {
                 { key: "vontade", label: "Vontade", status: "Sanidade", valorMax: statusMaximos.sanidade },
               ] as const).map(({ key, label, status, valorMax }) => (
                 <div key={key} className="attribute-chip">
-                  <div className="flex w-full items-center justify-between gap-2">
-                    <span className="attribute-chip__label">{label}</span>
-                    <Stepper
-                      rotulo={label}
-                      valor={ficha.atributos[key]}
-                      aoMudar={(delta) => aoMudarAtributo(key, delta)}
-                      minimo={0}
-                      maximo={5}
-                    />
-                  </div>
+                  <span className="attribute-chip__label">{label}</span>
+                  <span className="attribute-chip__value" aria-hidden="true">{ficha.atributos[key]}</span>
+                  <Stepper
+                    rotulo={label}
+                    valor={ficha.atributos[key]}
+                    aoMudar={(delta) => aoMudarAtributo(key, delta)}
+                    minimo={0}
+                    maximo={5}
+                  />
                   {valorMax !== null && (
                     <span className="attribute-chip__status">
                       {status}: <span className="text-foreground">{statusAtuais[key as keyof typeof statusAtuais]}/{valorMax}</span>
@@ -2183,6 +2234,7 @@ export default function FichaClient() {
             )}
             {/* Cadastrar recurso */}
             <button
+              id="botao-cadastrar-recurso"
               className="w-full rounded border border-primary px-3 py-2 text-sm text-primary hover:bg-primary/10 disabled:opacity-50"
               onClick={aoAbrirAdicionarRecurso}
               aria-label="Cadastrar novo recurso pessoal"
@@ -2190,69 +2242,67 @@ export default function FichaClient() {
               + Cadastrar recurso
             </button>
 
-            {/* Modal Adicionar/Editar Recurso — glass panel */}
-            {recursoModalId && (
-              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={aoFecharModalRecurso} role="dialog" aria-modal="true" aria-labelledby="modal-recurso-titulo">
-                <div className="w-full max-w-md glass-panel rounded-xl p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
-                  <h3 id="modal-recurso-titulo" className="font-display text-lg font-semibold text-foreground">
-                    {recursoModalId === "novo" ? "Adicionar Recurso Pessoal" : "Editar Recurso Pessoal"}
-                  </h3>
-                  <div className="space-y-3">
-                    <label className="block text-sm">
-                      <span className="text-muted">Nome *</span>
-                      <input
-                        value={recursoFormNome}
-                        onChange={(e) => setRecursoFormNome(e.target.value)}
-                        required
-                        maxLength={60}
-                        autoFocus
-                        className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted/50 focus:border-primary focus:outline-none"
-                      />
-                    </label>
-                    <div className="grid grid-cols-[1fr_80px] gap-2">
-                      <label className="block text-sm">
-                        <span className="text-muted">Quantidade *</span>
-                        <input
-                          type="number"
-                          value={recursoFormQuantidade}
-                          onChange={(e) => setRecursoFormQuantidade(Math.max(1, Number(e.target.value) || 1))}
-                          min={1}
-                          className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
-                        />
-                      </label>
-                      <label className="block text-sm">
-                        <span className="text-muted">Unidade</span>
-                        <select
-                          value={recursoFormUnidade}
-                          onChange={(e) => setRecursoFormUnidade(e.target.value)}
-                          className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
-                        >
-                          <option value="un">un</option>
-                          <option value="kg">kg</option>
-                          <option value="L">L</option>
-                          <option value="dia">dia</option>
-                        </select>
-                      </label>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-borda">
-                    <button
-                      onClick={aoFecharModalRecurso}
-                      className="rounded border border-borda px-3 py-2 text-sm text-foreground hover:bg-background transition-colors"
+            {/* Modal Adicionar/Editar Recurso — componente centralizado (portal, trap de foco, Escape/backdrop) */}
+            <Modal
+              aberto={!!recursoModalId}
+              titulo={recursoModalId === "novo" ? "Adicionar Recurso Pessoal" : "Editar Recurso Pessoal"}
+              onFechar={aoFecharModalRecurso}
+            >
+              <div className="space-y-3">
+                <label className="block text-sm">
+                  <span className="text-muted">Nome *</span>
+                  <input
+                    value={recursoFormNome}
+                    onChange={(e) => setRecursoFormNome(e.target.value)}
+                    required
+                    maxLength={60}
+                    className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted/50 focus:border-primary focus:outline-none"
+                  />
+                </label>
+                <div className="grid grid-cols-[1fr_80px] gap-2">
+                  <label className="block text-sm">
+                    <span className="text-muted">Quantidade *</span>
+                    <input
+                      type="number"
+                      value={recursoFormQuantidade}
+                      onChange={(e) => setRecursoFormQuantidade(Math.max(1, Number(e.target.value) || 1))}
+                      min={1}
+                      className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
+                    />
+                  </label>
+                  <label className="block text-sm">
+                    <span className="text-muted">Unidade</span>
+                    <select
+                      value={recursoFormUnidade}
+                      onChange={(e) => setRecursoFormUnidade(e.target.value)}
+                      className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
                     >
-                      Cancelar
-                    </button>
-                    <button
-                      onClick={aoSalvarRecurso}
-                      disabled={!recursoFormNome.trim()}
-                      className="rounded border border-primary px-3 py-2 text-sm font-medium text-primary hover:bg-primary/10 disabled:opacity-50"
-                    >
-                      {recursoModalId === "novo" ? "Adicionar" : "Salvar"}
-                    </button>
-                  </div>
+                      <option value="un">un</option>
+                      <option value="kg">kg</option>
+                      <option value="L">L</option>
+                      <option value="dia">dia</option>
+                    </select>
+                  </label>
                 </div>
               </div>
-            )}
+              <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-borda">
+                <button
+                  type="button"
+                  onClick={aoFecharModalRecurso}
+                  className="rounded border border-borda px-3 py-2 text-sm text-foreground hover:bg-background transition-colors"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={aoSalvarRecurso}
+                  disabled={!recursoFormNome.trim()}
+                  className="rounded border border-primary px-3 py-2 text-sm font-medium text-primary hover:bg-primary/10 disabled:opacity-50"
+                >
+                  {recursoModalId === "novo" ? "Adicionar" : "Salvar"}
+                </button>
+              </div>
+            </Modal>
           </section>
 
           {/* Teste de Viagem/Navegação (3d6 + Instinto + Sobrevivência) */}
@@ -2367,6 +2417,7 @@ export default function FichaClient() {
               <h4 className="font-display text-md font-semibold text-foreground">Sinais da Mata</h4>
               <button
                 type="button"
+                id="botao-adicionar-sinal"
                 onClick={aoAbrirAdicionarSinalMata}
                 className="rounded border border-primary px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/10 transition-colors"
               >
@@ -2439,79 +2490,77 @@ export default function FichaClient() {
               </button>
             )}
 
-            {/* Modal Adicionar/Editar Sinal da Mata — glass panel */}
-            {sinalModalId && (
-              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={aoFecharModalSinalMata} role="dialog" aria-modal="true" aria-labelledby="modal-sinal-mata-titulo">
-                <div className="w-full max-w-md glass-panel rounded-xl p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
-                  <h3 id="modal-sinal-mata-titulo" className="font-display text-lg font-semibold text-foreground">
-                    {sinalModalId === "novo" ? "Adicionar Sinal da Mata" : "Editar Sinal da Mata"}
-                  </h3>
-                  <div className="space-y-3">
-                    <label className="block text-sm">
-                      <span className="text-muted">Tipo *</span>
-                      <select
-                        value={sinalFormTipo}
-                        onChange={(e) => setSinalFormTipo(e.target.value as TipoSinalMata)}
-                        className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
-                      >
-                        {TIPOS_SINAL_MATA.map((t) => (
-                          <option key={t} value={t}>{ROTULO_TIPO_SINAL_MATA[t]}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="block text-sm">
-                      <span className="text-muted">Descrição *</span>
-                      <textarea
-                        value={sinalFormDescricao}
-                        onChange={(e) => setSinalFormDescricao(e.target.value)}
-                        required
-                        maxLength={300}
-                        rows={3}
-                        autoFocus
-                        className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted/50 focus:border-primary focus:outline-none resize-none"
-                        placeholder="Ex.: Fauna silencia de repente; cheiro de ozônio no ar; raízes formam setas naturais..."
-                      />
-                    </label>
-                    <label className="block text-sm">
-                      <span className="text-muted">Local (opcional)</span>
-                      <input
-                        value={sinalFormLocal}
-                        onChange={(e) => setSinalFormLocal(e.target.value)}
-                        maxLength={60}
-                        className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted/50 focus:border-primary focus:outline-none"
-                        placeholder="Ex.: trilha norte, clareira do carvalho, beira do rio"
-                      />
-                    </label>
-                    <label className="block text-sm">
-                      <span className="text-muted">Notas / Interpretação (opcional)</span>
-                      <textarea
-                        value={sinalFormNotas}
-                        onChange={(e) => setSinalFormNotas(e.target.value)}
-                        maxLength={300}
-                        rows={2}
-                        className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted/50 focus:border-primary focus:outline-none resize-none"
-                        placeholder="O que o grupo deduziu, ações tomadas, presságio sentido..."
-                      />
-                    </label>
-                  </div>
-                  <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-borda">
-                    <button
-                      onClick={aoFecharModalSinalMata}
-                      className="rounded border border-borda px-3 py-2 text-sm text-foreground hover:bg-background transition-colors"
-                    >
-                      Cancelar
-                    </button>
-                    <button
-                      onClick={aoSalvarSinalMata}
-                      disabled={!sinalFormDescricao.trim()}
-                      className="rounded border border-primary px-3 py-2 text-sm font-medium text-primary hover:bg-primary/10 disabled:opacity-50"
-                    >
-                      {sinalModalId === "novo" ? "Adicionar" : "Salvar"}
-                    </button>
-                  </div>
-                </div>
+            {/* Modal Adicionar/Editar Sinal da Mata — componente centralizado (portal, trap de foco, Escape/backdrop) */}
+            <Modal
+              aberto={!!sinalModalId}
+              titulo={sinalModalId === "novo" ? "Adicionar Sinal da Mata" : "Editar Sinal da Mata"}
+              onFechar={aoFecharModalSinalMata}
+            >
+              <div className="space-y-3">
+                <label className="block text-sm">
+                  <span className="text-muted">Tipo *</span>
+                  <select
+                    value={sinalFormTipo}
+                    onChange={(e) => setSinalFormTipo(e.target.value as TipoSinalMata)}
+                    className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
+                  >
+                    {TIPOS_SINAL_MATA.map((t) => (
+                      <option key={t} value={t}>{ROTULO_TIPO_SINAL_MATA[t]}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block text-sm">
+                  <span className="text-muted">Descrição *</span>
+                  <textarea
+                    value={sinalFormDescricao}
+                    onChange={(e) => setSinalFormDescricao(e.target.value)}
+                    required
+                    maxLength={300}
+                    rows={3}
+                    className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted/50 focus:border-primary focus:outline-none resize-none"
+                    placeholder="Ex.: Fauna silencia de repente; cheiro de ozônio no ar; raízes formam setas naturais..."
+                  />
+                </label>
+                <label className="block text-sm">
+                  <span className="text-muted">Local (opcional)</span>
+                  <input
+                    value={sinalFormLocal}
+                    onChange={(e) => setSinalFormLocal(e.target.value)}
+                    maxLength={60}
+                    className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted/50 focus:border-primary focus:outline-none"
+                    placeholder="Ex.: trilha norte, clareira do carvalho, beira do rio"
+                  />
+                </label>
+                <label className="block text-sm">
+                  <span className="text-muted">Notas / Interpretação (opcional)</span>
+                  <textarea
+                    value={sinalFormNotas}
+                    onChange={(e) => setSinalFormNotas(e.target.value)}
+                    maxLength={300}
+                    rows={2}
+                    className="mt-1 w-full rounded border border-borda bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted/50 focus:border-primary focus:outline-none resize-none"
+                    placeholder="O que o grupo deduziu, ações tomadas, presságio sentido..."
+                  />
+                </label>
               </div>
-            )}
+              <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-borda">
+                <button
+                  type="button"
+                  onClick={aoFecharModalSinalMata}
+                  className="rounded border border-borda px-3 py-2 text-sm text-foreground hover:bg-background transition-colors"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={aoSalvarSinalMata}
+                  disabled={!sinalFormDescricao.trim()}
+                  className="rounded border border-primary px-3 py-2 text-sm font-medium text-primary hover:bg-primary/10 disabled:opacity-50"
+                >
+                  {sinalModalId === "novo" ? "Adicionar" : "Salvar"}
+                </button>
+              </div>
+            </Modal>
 
             {/* Exemplos canônicos para inspiração do Mestre (colapsável) */}
             <details className="rounded border border-borda/50 bg-superficie/30 p-3">
@@ -3085,7 +3134,7 @@ export default function FichaClient() {
         <div className="flex-1 min-w-0">
           <h1 className="font-display text-3xl font-semibold tracking-wide text-foreground truncate">{ficha.nome}</h1>
           <p className="text-sm text-muted">
-            {ficha.classe ? ROTULO_CLASSE[ficha.classe] : "Sem classe"} · UM: <span className="font-medium text-secondary-foreground">{ficha.um}</span>
+            {ficha.classe ? ROTULO_CLASSE[ficha.classe] : "Sem classe"}
           </p>
         </div>
         {/* Indicador de status de sincronização */}
@@ -3122,15 +3171,22 @@ export default function FichaClient() {
         <div className="glass-panel rounded-xl p-4 sm:p-6">
           <div className="grid grid-cols-1 sm:grid-cols-[120px_1fr] gap-4 sm:gap-6 items-start">
             {/* Retrato — estilo Grimório com anéis */}
-            <div className="flex justify-center sm:justify-start">
+            <div className="flex flex-col items-center sm:items-start gap-2">
               <div className="relative w-28 h-28 sm:w-32 sm:h-32 flex-shrink-0">
                 {/* Anel externo — accent */}
                 <span aria-hidden="true" className="absolute -inset-2 rounded-full border border-accent/30" />
-                {/* Moldura — primary (cobre-dourado) */}
-                <div className="relative size-full overflow-hidden rounded-full border border-primary/70">
-                  {isUrlRetratoValida(ficha.retrato?.url) ? (
+                {/* Moldura-acionador: botão real (Enter/Espaço abrem o seletor de arquivos). */}
+                <button
+                  type="button"
+                  onClick={() => retratoInputRef.current?.click()}
+                  disabled={retratoEnviando}
+                  aria-label={`Alterar retrato de ${ficha.nome}`}
+                  className="retrato-acionador relative size-full overflow-hidden rounded-full border border-primary/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                >
+                  {/* Durante o envio mostra o preview local; fora dele, o retrato persistido. */}
+                  {(retratoEnviando && formRetratoPreview) || isUrlRetratoValida(ficha.retrato?.url) ? (
                     <img
-                      src={ficha.retrato!.url}
+                      src={(retratoEnviando && formRetratoPreview) || ficha.retrato!.url}
                       alt={ficha.retrato?.alt ?? ficha.nome}
                       className="w-full h-full object-cover object-[50%_40%] scale-[1.35]"
                       onError={(e) => {
@@ -3141,22 +3197,48 @@ export default function FichaClient() {
                     />
                   ) : null}
                   {!isUrlRetratoValida(ficha.retrato?.url) || retratoErro ? (
-                    <div className="w-full h-full flex items-center justify-center bg-secondary/10 text-secondary-foreground text-3xl sm:text-4xl font-display select-none">
+                    <span className="w-full h-full flex items-center justify-center bg-secondary/10 text-secondary-foreground text-3xl sm:text-4xl font-display select-none">
                       {iniciaisRetrato(ficha.nome)}
-                    </div>
+                    </span>
                   ) : null}
-                  {isUrlRetratoValida(ficha.retrato?.url) && !retratoErro && (
-                    <button
-                      type="button"
-                      onClick={aoLimparRetrato}
-                      className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-sangue/90 text-foreground text-xs font-bold hover:bg-sangue transition-colors"
-                      aria-label="Remover retrato"
+                  {/* Ícone de câmera no hover/foco (dica de que é clicável) */}
+                  <span
+                    aria-hidden="true"
+                    className="retrato-acionador__camera absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition-opacity"
+                  >
+                    <svg className="h-7 w-7 text-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                  </span>
+                  {/* Spinner com role="status" durante o upload */}
+                  {retratoEnviando && (
+                    <span
+                      role="status"
+                      aria-live="polite"
+                      className="absolute inset-0 flex items-center justify-center bg-black/60 text-foreground"
                     >
-                      ×
-                    </button>
+                      <span className="flex flex-col items-center gap-2">
+                        <span className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" aria-hidden="true" />
+                        <span className="text-xs font-medium">Enviando…</span>
+                      </span>
+                    </span>
                   )}
-                </div>
+                </button>
               </div>
+              {/* Dica de descoberta sob a moldura */}
+              <span className="text-xs text-muted" aria-hidden="true">Alterar retrato</span>
+              {/* Ação de remoção única — irmã do acionador, FORA do overflow-hidden.
+                  Botão real com área de toque confortável (min 44px). */}
+              <button
+                type="button"
+                onClick={aoLimparRetrato}
+                disabled={retratoEnviando}
+                aria-label="Remover retrato"
+                className="rounded border border-sangue/40 bg-sangue/10 px-3 min-h-[44px] py-2 text-xs font-medium text-sangue hover:bg-sangue/20 disabled:opacity-50 transition-colors"
+              >
+                Remover retrato
+              </button>
             </div>
 
               {/* Info principal */}
@@ -3164,8 +3246,9 @@ export default function FichaClient() {
                 <div className="space-y-3">
                   <CampoInline
                     rotulo="Nome *"
-                    valor={ficha.nome}
-                    aoMudar={(nome) => aoMudarCampo({ nome: nome.trim() ? nome : ficha.nome })}
+                    valor={nomeRascunho ?? ficha.nome}
+                    aoMudar={setNomeRascunho}
+                    aoConfirmar={aoComitarNome}
                     maxLength={40}
                     required
                     placeholder="Nome do personagem"
@@ -3206,7 +3289,7 @@ export default function FichaClient() {
                   )}
                     <label className="block text-sm">
                       <span className="text-muted">Retrato</span>
-                      {/* Input oculto — acionado via ref pelos botões */}
+                      {/* Input oculto — acionado pela moldura-botão acima via ref */}
                       <input
                         ref={retratoInputRef}
                         type="file"
@@ -3216,79 +3299,28 @@ export default function FichaClient() {
                         className="sr-only"
                         aria-label="Selecionar arquivo de retrato do dispositivo"
                       />
-                      <div className="mt-1 space-y-3">
-                        {/* Botões principais — estilo nature/witchcraft/horror */}
-                        <div className="flex flex-wrap items-center gap-2">
-                          {(!ficha.retrato?.url && !formRetratoPreview) ? (
-                            // Sem retrato: botão principal "Importar"
-                            <button
-                              type="button"
-                              onClick={() => retratoInputRef.current?.click()}
-                              disabled={retratoEnviando}
-                              className="rounded border border-primary bg-primary/10 px-4 py-2 text-sm font-medium text-primary hover:bg-primary/20 disabled:opacity-50 transition-colors"
-                            >
-                              Importar foto do dispositivo
-                            </button>
-                          ) : (
-                            // Com retrato/preview: "Trocar" + "Remover"
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => retratoInputRef.current?.click()}
-                                disabled={retratoEnviando}
-                                className="rounded border border-borda bg-background px-4 py-2 text-sm font-medium text-foreground hover:bg-secondary/10 disabled:opacity-50 transition-colors"
-                              >
-                                Trocar foto
-                              </button>
-                              <button
-                                type="button"
-                                onClick={aoLimparRetrato}
-                                disabled={retratoEnviando}
-                                className="rounded border border-sangue/40 bg-sangue/10 px-4 py-2 text-sm font-medium text-sangue hover:bg-sangue/20 disabled:opacity-50 transition-colors"
-                              >
-                                Remover foto
-                              </button>
-                            </>
-                          )}
-                        </div>
-
-                        {/* Preview durante upload / após seleção */}
-                        {formRetratoPreview && (
-                          <div className="relative w-24 h-24 rounded-lg overflow-hidden border border-borda bg-background">
-                            <img
-                              src={formRetratoPreview}
-                              alt="Preview do retrato"
-                              className="w-full h-full object-cover object-[50%_40%]"
-                            />
-                            {retratoEnviando && (
-                              <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-foreground" role="status" aria-live="polite" aria-busy="true">
-                                <div className="flex flex-col items-center gap-2">
-                                  <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
-                                  <span className="text-xs font-medium">Enviando…</span>
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        )}
-
-                        {/* Mensagem de erro de validação/upload */}
-                        {retratoErroMensagem && (
-                          <p className="text-sm text-sangue" role="alert" aria-live="polite">
-                            {retratoErroMensagem}
-                          </p>
-                        )}
-
-                        <p className="text-xs text-muted">
-                          JPG, PNG ou WebP — máx. 5 MB. A imagem será redimensionada para 800px e otimizada.
+                      {/* Mensagem de erro de validação/upload */}
+                      {retratoErroMensagem && (
+                        <p className="mt-1 text-sm text-sangue" role="alert" aria-live="polite">
+                          {retratoErroMensagem}
                         </p>
-                      </div>
+                      )}
+                      {retratoSyncErro && (
+                        <div className="mt-1 rounded border border-amarelo/30 bg-amarelo/10 px-3 py-2 text-sm text-foreground" role="alert">
+                          <p>{retratoSyncErro}</p>
+                          <button
+                            type="button"
+                            onClick={aoTentarSyncRetratoNovamente}
+                            className="mt-1 text-xs text-primary hover:underline"
+                          >
+                            Tentar novamente
+                          </button>
+                        </div>
+                      )}
+                      <p className="mt-1 text-xs text-muted">
+                        JPG, PNG ou WebP — máx. 5 MB. A imagem será redimensionada para 800px e otimizada.
+                      </p>
                     </label>
-                  <CampoInline
-                    rotulo="Alt do retrato"
-                    valor={ficha.retrato?.alt ?? ""}
-                    aoMudar={(alt) => aoMudarCampo({ retrato: ficha.retrato ? { ...ficha.retrato, alt } : null })}
-                    placeholder="Descrição da imagem"
-                  />
                   <CampoInlineNumero
                     rotulo="LT (Lótus)"
                     valor={ficha.lt}

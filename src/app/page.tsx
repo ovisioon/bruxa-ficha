@@ -32,7 +32,7 @@ export default function Home() {
         Eclipse RPG
       </h1>
       <p className="mt-2 text-sm text-muted">
-        Next.js 16 + Firebase · carregando acesso…
+        preparando sua ficha…
       </p>
     </main>
   );

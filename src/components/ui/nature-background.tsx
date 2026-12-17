@@ -58,10 +58,10 @@ export function NatureBackground() {
       className="nature-bg fixed inset-0 -z-10 pointer-events-none overflow-hidden"
     >
       {/* Ambient breathing glow 1 - moss green */}
-      <div className="nature-bg__mist nature-bg__mist--moss ambient-breath absolute -left-1/4 top-[-20%] size-[120vmax] rounded-full" />
+      <div className="nature-bg__mist nature-bg__mist--moss ambient-breath" />
 
       {/* Ambient breathing glow 2 - warm gold/amber */}
-      <div className="nature-bg__mist nature-bg__mist--ember ambient-breath-alt absolute -right-1/3 bottom-[-35%] size-[110vmax] rounded-full" />
+      <div className="nature-bg__mist nature-bg__mist--ember ambient-breath-alt" />
 
       {/* Apothecary background image with mask fade */}
       <div className="nature-bg__apothecary absolute inset-x-0 top-0 h-[75vh] scale-110" />

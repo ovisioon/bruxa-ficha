@@ -1,6 +1,7 @@
 "use client";
 
-import type { ChangeEvent } from "react";
+import { useEffect, useState } from "react";
+import type { ChangeEvent, KeyboardEvent } from "react";
 
 type CampoInlineTextoProps = {
   /** Rótulo em português exibido acima do campo (ou interno quando `semRotulo`). */
@@ -14,6 +15,8 @@ type CampoInlineTextoProps = {
   multiline?: boolean;
   desabilitado?: boolean;
   className?: string;
+  /** Chamado ao sair do campo (blur) ou pressionar Enter — para commitar rascunhos. */
+  aoConfirmar?: () => void;
 };
 
 /**
@@ -31,9 +34,21 @@ export default function CampoInline({
   multiline = false,
   desabilitado = false,
   className = "",
+  aoConfirmar,
 }: CampoInlineTextoProps) {
   const aoMudarEvento = (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     aoMudar(e.target.value);
+  };
+
+  const aoPerderFoco = () => {
+    aoConfirmar?.();
+  };
+
+  const aoTeclar = (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      e.currentTarget.blur(); // blur dispara aoConfirmar
+    }
   };
 
   if (multiline) {
@@ -43,6 +58,8 @@ export default function CampoInline({
         <textarea
           value={valor}
           onChange={aoMudarEvento}
+          onBlur={aoPerderFoco}
+          onKeyDown={aoTeclar}
           rows={linhas}
           placeholder={placeholder}
           maxLength={maxLength}
@@ -61,6 +78,8 @@ export default function CampoInline({
         type="text"
         value={valor}
         onChange={aoMudarEvento}
+        onBlur={aoPerderFoco}
+        onKeyDown={aoTeclar}
         placeholder={placeholder}
         maxLength={maxLength}
         required={required}

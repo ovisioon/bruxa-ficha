@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth/react";
 import { useFichas } from "@/lib/fichas/react";
@@ -34,12 +35,12 @@ export default function FichasPage() {
   const [classe, setClasse] = useState<Classe | null>(null);
   const [modoCriar, setModoCriar] = useState(false);
 
-  // Redireciona se não estiver logado
+  // Redireciona só quando a sessão for definitivamente vazia (logado=false)
   useEffect(() => {
-    if (!sessao) {
+    if (!carregando && !sessao) {
       router.replace("/login");
     }
-  }, [sessao, router]);
+  }, [sessao, carregando, router]);
 
   // Carrega fichas quando a sessão mudar
   useEffect(() => {
@@ -54,11 +55,13 @@ export default function FichasPage() {
     if (modoCriar) {
       const novo = await criar({ nome, classe });
       if (novo) {
+        // Sucesso: limpa e fecha. Falha: o formulário permanece aberto com os
+        // valores digitados e o erro aparece no alerta acima (A7).
         setNome("");
         setClasse(null);
         limparErro();
+        setModoCriar(false);
       }
-      setModoCriar(false);
     } else {
       limparErro();
     }
@@ -85,6 +88,25 @@ export default function FichasPage() {
       <p className="mt-2 text-sm text-muted">Minhas Fichas</p>
 
       <div className="w-full max-w-sm space-y-8">
+        {/* Alerta de erro do provider — dispensável (A7). Visível fora do form:
+            cobre falhas de listagem/remoção/criação. */}
+        {erro && (
+          <div
+            role="alert"
+            className="flex items-start justify-between gap-3 rounded border border-sangue/40 bg-sangue/10 px-3 py-2 text-sm text-sangue"
+          >
+            <p className="min-w-0">{erro}</p>
+            <button
+              type="button"
+              onClick={limparErro}
+              aria-label="Dispensar mensagem de erro"
+              className="flex-shrink-0 rounded border border-sangue/40 px-2 py-1 text-xs text-sangue transition-colors hover:bg-sangue/20"
+            >
+              Fechar
+            </button>
+          </div>
+        )}
+
         {/* Header — glass panel */}
         <div className="glass-panel rounded-xl p-4 border-b border-borda">
           <div className="flex items-center justify-between">
@@ -110,28 +132,33 @@ export default function FichasPage() {
               {fichas.map((f) => (
                 <li
                   key={f.id}
-                  className="flex items-center gap-3 rounded border border-borda bg-background p-3 shadow-sm shadow-black/10 cursor-pointer transition-colors hover:border-secondary/50"
-                  onClick={() => router.push(`/fichas/${f.id}`)}
+                  className="flex items-center gap-3 rounded border border-borda bg-background p-3 shadow-sm shadow-black/10 transition-colors hover:border-secondary/50"
                 >
-                  {/* Miniatura do retrato — object-cover, com fallback de iniciais */}
-                  <div className="relative h-14 w-14 sm:h-16 sm:w-16 flex-shrink-0 overflow-hidden rounded-lg border border-borda bg-secondary/10">
-                    <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center font-display text-lg text-muted select-none">
-                      {iniciaisRetrato(f.nome)}
-                    </span>
-                    {isUrlRetratoValida(f.retrato?.url) && (
-                      <img
-                        src={f.retrato!.url}
-                        alt={f.retrato?.alt ?? `Retrato de ${f.nome}`}
-                        loading="lazy"
-                        className="absolute inset-0 h-full w-full object-cover"
-                        onError={(e) => {
-                          // URL quebrou: esconde a imagem e revela o fallback de iniciais
-                          e.currentTarget.style.display = "none";
-                        }}
-                      />
-                    )}
-                  </div>
-                  <div className="flex flex-1 items-center justify-between gap-2 min-w-0">
+                  {/* Card inteiro é um Link real: teclado (Enter), botão do meio
+                      e "abrir em nova aba" funcionam nativamente (A7). */}
+                  <Link
+                    href={`/fichas/${f.id}`}
+                    className="flex flex-1 items-center gap-3 min-w-0 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    aria-label={`Abrir ficha de ${f.nome}`}
+                  >
+                    {/* Miniatura do retrato — object-cover, com fallback de iniciais */}
+                    <div className="relative h-14 w-14 sm:h-16 sm:w-16 flex-shrink-0 overflow-hidden rounded-lg border border-borda bg-secondary/10">
+                      <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center font-display text-lg text-muted select-none">
+                        {iniciaisRetrato(f.nome)}
+                      </span>
+                      {isUrlRetratoValida(f.retrato?.url) && (
+                        <img
+                          src={f.retrato!.url}
+                          alt={f.retrato?.alt ?? `Retrato de ${f.nome}`}
+                          loading="lazy"
+                          className="absolute inset-0 h-full w-full object-cover"
+                          onError={(e) => {
+                            // URL quebrou: esconde a imagem e revela o fallback de iniciais
+                            e.currentTarget.style.display = "none";
+                          }}
+                        />
+                      )}
+                    </div>
                     <div className="flex flex-col gap-1 min-w-0">
                       <span className="font-semibold text-secondary-foreground truncate">{f.nome}</span>
                       <span className="text-xs text-muted">
@@ -141,20 +168,20 @@ export default function FichasPage() {
                         Sanidade: {f.statusAtuais?.sanidade ?? 0}
                       </span>
                     </div>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (confirm(`Excluir a ficha "${f.nome}"?`)) {
-                          remover(f.id);
-                        }
-                      }}
-                      disabled={salvando}
-                      className="rounded border border-borda px-2 py-1 text-xs text-sangue transition-colors hover:border-sangue hover:text-sangue disabled:opacity-60 flex-shrink-0"
-                      title="Excluir"
-                    >
-                      Excluir
-                    </button>
-                  </div>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (confirm(`Excluir a ficha "${f.nome}"?`)) {
+                        remover(f.id);
+                      }
+                    }}
+                    disabled={salvando}
+                    aria-label={`Excluir a ficha "${f.nome}"`}
+                    className="rounded border border-borda px-2 py-1 text-xs text-sangue transition-colors hover:border-sangue hover:text-sangue disabled:opacity-60 flex-shrink-0"
+                  >
+                    Excluir
+                  </button>
                 </li>
               ))}
             </ul>

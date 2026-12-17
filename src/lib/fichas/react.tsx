@@ -94,6 +94,14 @@ export function FichasProvider({ children }: { children: ReactNode }) {
   // Debouncers por fichaId: { executar, cancelar }
   const debouncersRef = useRef<Record<string, { executar: (f: Ficha) => void; cancelar: () => void }>>({});
 
+  // ── Persistência ordenada (A6) ──────────────────────────────────────────
+  // Fila de escrita por ficha: garante que o Firestore receba as gravações em
+  // ordem (a última escrita pedida vence), nunca fora de ordem.
+  const filasRef = useRef<Record<string, Promise<void>>>({});
+  // Revisão mais recente pedida por ficha: uma escrita antiga nunca apaga o
+  // status/backup de uma revisão mais nova.
+  const revisoesRef = useRef<Record<string, number>>({});
+
   // Atualiza status de sync de uma ficha
   const setStatus = useCallback((fichaId: string, status: StatusSincronizacao) => {
     setStatusSync((atual) => ({ ...atual, [fichaId]: status }));
@@ -111,6 +119,43 @@ export function FichasProvider({ children }: { children: ReactNode }) {
     }, STATUS_SALVO_MS);
   }, []);
 
+  // Enfileira uma escrita no Firestore, serializada por ficha (A6).
+  // Efeitos colaterais (status "salvo"/"erro", limpeza do localStorage) só
+  // acontecem se esta ainda for a revisão mais recente da ficha — uma escrita
+  // antiga nunca sobrescreve o estado de uma mais nova.
+  const enfileirarEscrita = useCallback(
+    (ficha: Ficha, aoFalhar?: () => void) => {
+      const revisao = (revisoesRef.current[ficha.id] ?? 0) + 1;
+      revisoesRef.current[ficha.id] = revisao;
+
+      const escrever = async () => {
+        try {
+          await repositorio.salvar(ficha);
+          if (revisoesRef.current[ficha.id] === revisao) {
+            setStatus(ficha.id, "salvo");
+            limparStatusSalvo(ficha.id);
+            // Só apaga o backup local se não houver revisão mais nova salva nele.
+            try {
+              localStorage.removeItem(`eclipse-rpg:ficha:${ficha.id}`);
+            } catch {
+              // ignore
+            }
+          }
+        } catch (e) {
+          if (revisoesRef.current[ficha.id] === revisao) {
+            setStatus(ficha.id, "erro");
+            console.error("[Sincronização] Falha ao salvar no Firestore:", e);
+            aoFalhar?.();
+          }
+        }
+      };
+
+      const anterior = filasRef.current[ficha.id] ?? Promise.resolve();
+      filasRef.current[ficha.id] = anterior.then(escrever, escrever);
+    },
+    [repositorio, setStatus, limparStatusSalvo],
+  );
+
   // Carrega lista de fichas do servidor
   const carregar = useCallback(async () => {
     if (!usuarioId) {
@@ -118,12 +163,37 @@ export function FichasProvider({ children }: { children: ReactNode }) {
       setCarregando(false);
       return;
     }
+    // Descarrega escritas pendentes antes de ler o servidor (A6): evita que a
+    // lista venha desatualizada em relação ao que já foi digitado.
+    const pendentes = Object.values(filasRef.current);
+    if (pendentes.length > 0) {
+      await Promise.allSettled(pendentes);
+    }
     setCarregando(true);
     try {
       const lista = await repositorio.listarPorUsuario(usuarioId);
       // Hidrata cada ficha (garante defaults de campos novos)
       const hidratadas = lista.map(hidratarFicha);
-      setFichas(hidratadas);
+      setFichas((atual) => {
+        // Merge: uma versão do cache mais nova que a do servidor vence
+        // (protege edições feitas enquanto a listagem carregava).
+        const idsServidor = new Set(hidratadas.map((f) => f.id));
+        const mescladas = hidratadas.map((serv) => {
+          const cache = atual.find((f) => f.id === serv.id);
+          if (
+            cache &&
+            cache.atualizadaEm &&
+            serv.atualizadaEm &&
+            new Date(cache.atualizadaEm) > new Date(serv.atualizadaEm)
+          ) {
+            return cache;
+          }
+          return serv;
+        });
+        // Fichas só no cache (ex.: criadas offline, ainda sem sync) permanecem.
+        const extras = atual.filter((f) => !idsServidor.has(f.id));
+        return [...mescladas, ...extras];
+      });
       setErro(null);
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Não foi possível carregar as fichas.");
@@ -270,29 +340,15 @@ export function FichasProvider({ children }: { children: ReactNode }) {
       // 3. Debounce para Firestore
       let debouncer = debouncersRef.current[ficha.id];
       if (!debouncer) {
-        debouncer = criarDebounce(async (f: Ficha) => {
-          try {
-            await repositorio.salvar(f);
-            // Sucesso: marca "salvo" por um tempo, limpa localStorage
-            setStatus(f.id, "salvo");
-            limparStatusSalvo(f.id);
-            try {
-              localStorage.removeItem(`eclipse-rpg:ficha:${f.id}`);
-            } catch {
-              // ignore
-            }
-          } catch (e) {
-            // Falha: marca erro, mantém localStorage como backup
-            setStatus(f.id, "erro");
-            // Não sobrescreve erro global para não atrapalhar outras operações
-            console.error("[Auto-save] Falha ao sincronizar:", e);
-          }
+        debouncer = criarDebounce((f: Ficha) => {
+          // Escrita serializada pela fila — última pedida vence (A6).
+          enfileirarEscrita(f);
         }, DEBOUNCE_MS);
         debouncersRef.current[ficha.id] = debouncer;
       }
       debouncer.executar(ficha);
     },
-    [usuarioId, repositorio, setStatus, limparStatusSalvo],
+    [usuarioId, setStatus, enfileirarEscrita],
   );
 
   // Força sync imediato (ignora debounce)
@@ -320,14 +376,15 @@ export function FichasProvider({ children }: { children: ReactNode }) {
       );
       setStatus(fichaId, "salvando");
       try {
-        await repositorio.salvar(ficha);
-        setStatus(fichaId, "salvo");
-        limparStatusSalvo(fichaId);
-        try {
-          localStorage.removeItem(`eclipse-rpg:ficha:${fichaId}`);
-        } catch {
-          // ignore
-        }
+        // Enfileira e aguarda a cauda da fila desta ficha: resolve quando esta
+        // (e as escritas anteriores) terminarem; rejeita se a escrita falhar.
+        await new Promise<void>((resolve, reject) => {
+          enfileirarEscrita(ficha, () => reject(new Error("Falha ao sincronizar a ficha.")));
+          filasRef.current[fichaId]?.then(
+            () => resolve(),
+            () => reject(new Error("Falha ao sincronizar a ficha.")),
+          );
+        });
       } catch (e) {
         setStatus(fichaId, "erro");
         console.error("[Forçar sync] Falha:", e);
@@ -335,7 +392,7 @@ export function FichasProvider({ children }: { children: ReactNode }) {
         throw e instanceof Error ? e : new Error("Falha ao sincronizar a ficha.");
       }
     },
-    [usuarioId, repositorio, fichas, setStatus, limparStatusSalvo],
+    [usuarioId, setStatus, enfileirarEscrita],
   );
 
   // Convenience: obtém status de uma ficha (default "sincronizado")

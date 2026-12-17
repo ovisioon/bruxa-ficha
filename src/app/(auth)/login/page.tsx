@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 import { useAuth } from "@/lib/auth/react";
 import { normalizarUsername, validarSenha, validarUsername } from "@/lib/auth/usuario";
@@ -9,7 +9,15 @@ import { RunicRain } from "@/components/ui/runic-rain";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { entrar, cadastrar } = useAuth();
+  const { entrar, cadastrar, sessao, carregando } = useAuth();
+
+  // Usuário já logado (sessão definitivamente resolvida) não vê o login: volta
+  // para /fichas — elimina a corrida de redirecionamento após login (A2).
+  useEffect(() => {
+    if (!carregando && sessao) {
+      router.replace("/fichas");
+    }
+  }, [carregando, sessao, router]);
 
   const [modo, setModo] = useState<"entrar" | "cadastrar">("entrar");
   const [username, setUsername] = useState("");
@@ -35,7 +43,8 @@ export default function LoginPage() {
       } else {
         await cadastrar(usuario, senha);
       }
-      router.replace("/");
+      // Login bem-sucedido: redireciona para /fichas com replace para não pôr request no histórico
+      router.replace("/fichas");
     } catch (e) {
       setErro(e instanceof Error ? e.message : "Algo deu errado. Tente de novo.");
     } finally {
