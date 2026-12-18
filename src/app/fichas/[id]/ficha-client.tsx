@@ -159,6 +159,23 @@ import {
 import Stepper from "@/components/ficha/stepper";
 import CampoInline, { CampoInlineNumero } from "@/components/ficha/campo-inline";
 import Modal from "@/components/ui/modal";
+import Icons from "@/components/ui/icons";
+
+const {
+  Flask: FlaskIcon,
+  Wrench: WrenchIcon,
+  MapPin: MapPinIcon,
+  Sparkles: SparklesIcon,
+  Moon: MoonIcon,
+  Clock: ClockIcon,
+  Target: TargetIcon,
+  Trash: TrashIcon,
+  Check: CheckIcon,
+  Cross: CrossIcon,
+  Alert: AlertIcon,
+  ChevronLeft: ChevronLeftIcon,
+  ChevronRight: ChevronRightIcon,
+} = Icons;
 
 /** Abas disponíveis na ficha — com banners do Grimório. */
 const ABAS = [
@@ -402,6 +419,14 @@ export default function FichaClient() {
     }
   }, [urlRetratoAtual]);
 
+  /** Scroll da aba selecionada para dentro da viewport (B2). */
+  const rolarAbaParaVisivel = useCallback((abaId: AbaId) => {
+    const tab = document.getElementById(`tab-${abaId}`);
+    if (tab) {
+      tab.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+    }
+  }, []);
+
   if (!sessao) return null; // redirecionamento tratado no useEffect
 
   // Recalcula status máximos baseados nos atributos da ficha
@@ -414,6 +439,63 @@ export default function FichaClient() {
   const statusAtuais = ficha?.statusAtuais ?? { vitalidade: 0, seiva: 0, sanidade: 0 };
 
   const aoVoltar = () => router.push("/fichas");
+
+  /** Cabeçalho compacto (slim top bar) — B1 */
+  const renderCabecalhoCompacto = () => (
+    <header className="cabecalho-compacto" role="banner">
+      <button
+        type="button"
+        onClick={aoVoltar}
+        className="cabecalho-compacto__voltar"
+        aria-label="Voltar para lista de fichas"
+        title="Voltar"
+      >
+        <ChevronLeftIcon className="h-5 w-5" aria-hidden="true" />
+      </button>
+      <div className="cabecalho-compacto__centro">
+        <h1 className="cabecalho-compacto__nome truncate" title={ficha?.nome ?? ""}>
+          {ficha?.nome ?? "Carregando…"}
+        </h1>
+        <div className="cabecalho-compacto__chips">
+          {ficha?.classe && (
+            <span className="chip chip--classe" title={ROTULO_CLASSE[ficha.classe]}>
+              {ROTULO_CLASSE[ficha.classe]}
+            </span>
+          )}
+          {ficha?.afinidadeElemental && (
+            <span className="chip chip--afinidade" title={`Afinidade: ${ROTULO_AFINIDADE[ficha.afinidadeElemental]}`}>
+              {ROTULO_AFINIDADE[ficha.afinidadeElemental]}
+            </span>
+          )}
+          <span className="chip chip--lt" title={`Lótus: ${ficha?.lt ?? 0}`}>
+            {ficha?.lt ?? 0} LT
+          </span>
+        </div>
+      </div>
+      <div className="cabecalho-compacto__sync" aria-live="polite" aria-atomic="true">
+        {statusSyncAtual === "salvando" && (
+          <span className="sync-indicator sync-indicator--salvando" title="Salvando…">
+            <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" aria-hidden="true"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" fill="none"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"/></svg>
+          </span>
+        )}
+        {statusSyncAtual === "salvo" && (
+          <span className="sync-indicator sync-indicator--salvo" title="Salvo">
+            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"/></svg>
+          </span>
+        )}
+        {statusSyncAtual === "erro" && (
+          <span className="sync-indicator sync-indicator--erro" title="Erro ao sincronizar — salvo localmente">
+            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/></svg>
+          </span>
+        )}
+        {statusSyncAtual === "sincronizado" && (
+          <span className="sync-indicator sync-indicator--sincronizado" title="Sincronizado">
+            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+          </span>
+        )}
+      </div>
+    </header>
+  );
 
   /** Handler para upload de arquivo de retrato: valida, redimensiona, envia ao Cloudinary. */
   const aoMudarRetratoFile = async (evento: React.ChangeEvent<HTMLInputElement>) => {
@@ -649,9 +731,9 @@ export default function FichaClient() {
     setCustomNome(""); setCustomCusto(0); setCustomSlots(1); setCustomDesc(""); setCustomQtd(1);
   };
 
-  // ── Sobrevivência: Cansaço e Provisões ────────────────────────────────
+  // ── Sobrevivência: Desgaste e Provisões ────────────────────────────────
 
-  /** Muda o Cansaço (±1 ou ±2) aplicando a regra de drenagem ao atingir nível 3. */
+  /** Muda o Desgaste (±1 ou ±2) aplicando a regra de drenagem ao atingir nível 3. */
   const aoMudarCansaco = (delta: number) => {
     if (!ficha) return;
     const { cansaco, vitalidade, drenouVitalidade } = mudarCansaco(
@@ -907,7 +989,7 @@ export default function FichaClient() {
       return;
     }
     aoMudarCampo({ investigacao: estado });
-    setAvisoInvestigacao(`✅ ${ROTULO_HABILIDADE_INVESTIGATIVA[habilidade]} (${CUSTO_PI_HABILIDADE[habilidade]} PI) — pool: ${estado.pool}`);
+    setAvisoInvestigacao(`✓ ${ROTULO_HABILIDADE_INVESTIGATIVA[habilidade]} (${CUSTO_PI_HABILIDADE[habilidade]} PI) — pool: ${estado.pool}`);
   };
 
   /** Inicia nova investigação (reseta pool). */
@@ -1085,6 +1167,56 @@ export default function FichaClient() {
               </p>
             </div>
           </section>
+
+          {/* Habilidades de Classe — movida do resumo para aba Personagem (B1) */}
+          {ficha.classe && CLASSE_POR_ID[ficha.classe] && (
+            <section aria-label="Habilidades de classe">
+              <details className="rounded border border-borda bg-superficie/50" open>
+                <summary className="flex flex-wrap items-center gap-2 p-4 border-b border-borda cursor-pointer list-none">
+                  <h4 className="font-display text-md font-semibold text-foreground">Habilidades de Classe</h4>
+                  <span className="rounded-full border border-secondary/30 bg-secondary/10 px-2 py-0.5 text-xs font-medium text-secondary-foreground">
+                    {CLASSE_POR_ID[ficha.classe].rotulo}
+                  </span>
+                  {ficha.afinidadeElemental && (
+                    <span
+                      className="rounded-full border border-borda bg-borda/50 px-2 py-0.5 text-xs text-secondary-foreground"
+                      title="Afinidade elemental da classe"
+                    >
+                      Afinidade: {ROTULO_AFINIDADE[ficha.afinidadeElemental]}
+                    </span>
+                  )}
+                </summary>
+                <div className="p-4 space-y-3">
+                  {/* Passiva de classe — sempre ativa, sem custo */}
+                  <article className="rounded border border-borda bg-background p-3 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs px-2 py-0.5 rounded bg-accent/20 text-accent-foreground border border-accent/30 font-medium">Passiva</span>
+                      <span className="font-medium text-foreground">{CLASSE_POR_ID[ficha.classe].passiva.nome}</span>
+                    </div>
+                    <p className="text-xs text-muted">{CLASSE_POR_ID[ficha.classe].passiva.descricao}</p>
+                  </article>
+
+                  {/* Habilidades ativas — custo em Seiva, desbloqueio por UM */}
+                  <ul className="space-y-2">
+                    {CLASSE_POR_ID[ficha.classe].habilidades.map((h) => (
+                      <li key={h.nome} className="rounded border border-borda bg-background p-3 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-medium text-foreground">{h.nome}</span>
+                          <span className="text-xs px-2 py-0.5 rounded bg-seiva/15 text-secondary-foreground border border-seiva/30 whitespace-nowrap">
+                            {h.custoSeiva} Seiva
+                          </span>
+                          <span className="text-xs px-2 py-0.5 rounded bg-borda/60 text-muted whitespace-nowrap" title="Desbloqueada a partir deste UM">
+                            UM {h.umMinimo}+
+                          </span>
+                        </div>
+                        <p className="text-xs text-muted">{h.descricao}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </details>
+            </section>
+          )}
         </div>
       );
 
@@ -1488,7 +1620,7 @@ export default function FichaClient() {
           ────────────────────────────────────────────────────────────── */}
           <div className="space-y-2 pt-2 border-t border-borda">
             <h4 className="font-display text-md font-semibold text-foreground border-b border-borda pb-1 flex items-center gap-2">
-              <span className="text-accent">🧪</span> Alquimia
+              <span className="text-accent"><FlaskIcon aria-hidden="true" className="inline-block size-4 align-[-0.15em]" /></span> Alquimia
             </h4>
             <p className="text-xs text-muted mb-2">
               <strong>Regra:</strong> {REGRA_ALQUIMIA_GERAL}
@@ -1717,7 +1849,7 @@ export default function FichaClient() {
           ────────────────────────────────────────────────────────────── */}
           <div className="space-y-2 pt-2 border-t border-borda">
             <h4 className="font-display text-md font-semibold text-foreground border-b border-borda pb-1 flex items-center gap-2">
-              <span className="text-muted">🔧</span> Sucata e Fabricação
+              <span className="text-muted"><WrenchIcon aria-hidden="true" className="inline-block size-4 align-[-0.15em]" /></span> Sucata e Fabricação
             </h4>
             <p className="text-xs text-muted mb-2">
               <strong>Regra:</strong> {REGRA_SUCATA_GERAL}
@@ -2039,10 +2171,10 @@ export default function FichaClient() {
 
       case "sobrevivencia": return (
         <div className="space-y-4">
-          {/* Cansaço (individual) */}
+          {/* Desgaste (individual) */}
           <section className="rounded border border-borda bg-superficie/50 p-4 space-y-4">
             <div className="flex items-center justify-between flex-wrap gap-2">
-              <h3 className="font-display text-lg font-semibold text-foreground">Cansaço</h3>
+              <h3 className="font-display text-lg font-semibold text-foreground">Desgaste</h3>
               <span
                 className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold ${
                   ficha.cansaco === 0 ? "bg-secondary/20 text-secondary-foreground" :
@@ -2067,7 +2199,7 @@ export default function FichaClient() {
               aria-valuenow={ficha.cansaco}
               aria-valuemin={0}
               aria-valuemax={NIVEL_CANSSACO_MAXIMO}
-              aria-label={`Cansaço: ${ficha.cansaco} de ${NIVEL_CANSSACO_MAXIMO}`}
+              aria-label={`Desgaste: ${ficha.cansaco} de ${NIVEL_CANSSACO_MAXIMO}`}
             >
               <div
                 className="status-bar__fill status-bar__fill--desgaste"
@@ -2080,7 +2212,7 @@ export default function FichaClient() {
               <button
                 onClick={() => aoMudarCansaco(-1)}
                 disabled={ficha.cansaco <= 0}
-                title="Reduzir Cansaço (descanso/recuperação)"
+                title="Reduzir Desgaste (descanso/recuperação)"
                 className="rounded border border-borda w-9 h-9 text-lg font-medium text-secondary-foreground hover:bg-secondary/10 disabled:opacity-30 disabled:cursor-not-allowed"
               >
                 −
@@ -2096,7 +2228,7 @@ export default function FichaClient() {
                         ? "bg-secondary text-secondary-foreground border-secondary"
                         : "bg-background border-borda text-foreground hover:bg-secondary/10"
                     }`}
-                    title={`Definir Cansaço = ${n} (${ROTULO_NIVEL_CANSSACO[n]})`}
+                    title={`Definir Desgaste = ${n} (${ROTULO_NIVEL_CANSSACO[n]})`}
                   >
                     {n}
                   </button>
@@ -2105,7 +2237,7 @@ export default function FichaClient() {
               <button
                 onClick={() => aoMudarCansaco(1)}
                 disabled={ficha.cansaco >= NIVEL_CANSSACO_MAXIMO}
-                title="Aumentar Cansaço (fadiga/fome/sede)"
+                title="Aumentar Desgaste (fadiga/fome/sede)"
                 className="rounded border border-borda w-9 h-9 text-lg font-medium text-secondary-foreground hover:bg-secondary/10 disabled:opacity-30 disabled:cursor-not-allowed"
               >
                 +
@@ -2190,7 +2322,7 @@ export default function FichaClient() {
                 <p className="font-medium text-sangue">⚠ Provisões Esgotadas — Risco de Desgaste</p>
                 <p className="text-sm text-sangue/80">
                   Ao fim de cada dia de viagem <strong>TODOS</strong> os personagens sobem
-                  automaticamente 1 nível de Cansaço (fadiga/fome/sede). Recupere com
+                  automaticamente 1 nível de Desgaste (fadiga/fome/sede). Recupere com
                   reabastecimento e descanso.
                 </p>
               </div>
@@ -2461,10 +2593,10 @@ export default function FichaClient() {
                               </div>
                             </div>
                             {sinal.local && (
-                              <p className="text-xs text-muted">📍 {sinal.local}</p>
+                              <p className="text-xs text-muted flex items-center gap-1"><MapPinIcon aria-hidden="true" className="size-3" /> {sinal.local}</p>
                             )}
                             {sinal.notas && (
-                              <p className="text-xs text-muted/80 italic">💭 {sinal.notas}</p>
+                              <p className="text-xs text-muted/80 italic flex items-center gap-1"><SparklesIcon aria-hidden="true" className="size-3" /> {sinal.notas}</p>
                             )}
                             <p className="text-xs text-muted/60">
                               Observado: {new Date(sinal.observadoEm).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}
@@ -2620,7 +2752,7 @@ export default function FichaClient() {
                           <span className="font-medium text-sangue">{def.nome}</span>
                           {estado.duracao && (
                             <span className="text-xs px-2 py-0.5 rounded border border-borda text-muted">
-                              ⏳ {estado.duracao}
+                              <ClockIcon aria-hidden="true" className="inline size-3 align-middle" /> {estado.duracao}
                             </span>
                           )}
                         </div>
@@ -2730,7 +2862,7 @@ export default function FichaClient() {
                     role="alert"
                   >
                     <p className={`text-sm ${sucesso ? "text-primary" : "text-sangue"}`}>
-                      {sucesso ? "✅" : "⛔"} {avisoRitual}
+                      {sucesso ? <CheckIcon aria-hidden="true" className="size-4 inline-block align-[-0.15em]" /> : <CrossIcon aria-hidden="true" className="size-4 inline-block align-[-0.15em]" />} {avisoRitual}
                     </p>
                     <button
                       type="button"
@@ -2772,8 +2904,8 @@ export default function FichaClient() {
             {/* Resumo da cena: quantos usados + encerrar cena */}
             {usadosNaCena > 0 && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-amarelo/30 bg-amarelo/5 px-3 py-2">
-                <p className="text-sm text-amarelo">
-                  🌙 {usadosNaCena} ritual{usadosNaCena === 1 ? "" : "ais"} já conjurado{usadosNaCena === 1 ? "" : "s"} nesta cena
+                <p className="text-sm text-amarelo flex items-center gap-1">
+                  <MoonIcon aria-hidden="true" className="size-4" /> {usadosNaCena} ritual{usadosNaCena === 1 ? "" : "ais"} já conjurado{usadosNaCena === 1 ? "" : "s"} nesta cena
                 </p>
                 <button
                   type="button"
@@ -2827,8 +2959,8 @@ export default function FichaClient() {
                           <span className="ritual-card__meta-item">Nível {def.nivel}</span>
                           <span className="ritual-card__meta-item ritual-card__meta-item--cost">Seiva {def.custoSeiva}</span>
                           {usadoNaCena && (
-                            <span className="ritual-card__meta-item ritual-card__meta-item--used">
-                              ✓ Usado na cena
+                            <span className="ritual-card__meta-item ritual-card__meta-item--used flex items-center gap-1">
+                              <CheckIcon aria-hidden="true" className="size-3" /> Usado na cena
                             </span>
                           )}
                           {!daTradicao && (
@@ -2840,11 +2972,11 @@ export default function FichaClient() {
 
                         {/* Metadados mecânicos — novos campos estruturados */}
                         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
-                          <span>⏱️ {def.tempoConjuracao}</span>
-                          <span>📏 {def.alcance}</span>
-                          <span>🎯 {def.alvo}</span>
-                          <span>⏳ {def.duracao}</span>
-                          <span>🎲 {teste.rotulo}</span>
+                          <span className="flex items-center gap-1"><ClockIcon aria-hidden="true" className="size-3" /> {def.tempoConjuracao}</span>
+                          <span className="flex items-center gap-1"><ClockIcon aria-hidden="true" className="size-3" /> {def.alcance}</span>
+                          <span className="flex items-center gap-1"><TargetIcon aria-hidden="true" className="size-3" /> {def.alvo}</span>
+                          <span className="flex items-center gap-1"><ClockIcon aria-hidden="true" className="size-3" /> {def.duracao}</span>
+                          <span className="flex items-center gap-1"><AlertIcon aria-hidden="true" className="size-3" /> {teste.rotulo}</span>
                         </div>
 
                         {/* Efeito */}
@@ -2876,7 +3008,10 @@ export default function FichaClient() {
                                 : `Seiva insuficiente: precisa de ${def.custoSeiva} para custo, você tem ${seivaAtual} (falha custaria 1)`
                             }
                           >
-                            {usadoNaCena ? "✓ Usado na cena" : `✨ Conjurar (−${def.custoSeiva} Seiva)`}
+                            {usadoNaCena ? (
+                              <> <CheckIcon aria-hidden="true" className="size-4 inline-block align-[-0.15em]" /> Usado na cena </> )
+                            : (
+                              <> <SparklesIcon aria-hidden="true" className="size-4 inline-block align-[-0.15em]" /> Conjugar (−{def.custoSeiva} Seiva) </> )}
                           </button>
 
                           <label className="flex cursor-pointer items-center gap-1.5" title="Marque quando o ritual for conjurado nesta cena; desmarque quando o efeito terminar">
@@ -2912,7 +3047,7 @@ export default function FichaClient() {
             {/* Aviso/feedback de PI */}
             {avisoInvestigacao && (
               (() => {
-                const sucesso = avisoInvestigacao.startsWith("✅") || avisoInvestigacao.startsWith("+");
+                const sucesso = avisoInvestigacao.startsWith("✓ ") || avisoInvestigacao.startsWith("+");
                 return (
                   <div
                     className={`flex items-start justify-between gap-2 rounded border px-3 py-2 ${
@@ -2920,8 +3055,8 @@ export default function FichaClient() {
                     }`}
                     role="alert"
                   >
-                    <p className={`text-sm ${sucesso ? "text-primary" : "text-sangue"}`}>
-                      {sucesso ? "✅" : "⛔"} {avisoInvestigacao}
+                    <p className={`text-sm ${sucesso ? "text-primary" : "text-sangue"} flex items-center gap-1`}>
+                      {sucesso ? <CheckIcon aria-hidden="true" className="size-4" /> : <CrossIcon aria-hidden="true" className="size-4" />} {avisoInvestigacao}
                     </p>
                     <button
                       type="button"
@@ -3126,50 +3261,13 @@ export default function FichaClient() {
 
   return (
     <main className="flex min-h-screen flex-1 flex-col px-4 pb-8">
-      {/* Botão voltar + Header — glass panel */}
-      <header className="w-full max-w-4xl mx-auto py-4 flex items-start justify-between gap-4 glass-panel rounded-xl p-4">
-        <button onClick={aoVoltar} className="flex items-center gap-2 rounded border border-borda px-3 py-2 text-sm text-muted transition-colors hover:border-primary hover:text-primary flex-shrink-0">
-          ← Voltar
-        </button>
-        <div className="flex-1 min-w-0">
-          <h1 className="font-display text-3xl font-semibold tracking-wide text-foreground truncate">{ficha.nome}</h1>
-          <p className="text-sm text-muted">
-            {ficha.classe ? ROTULO_CLASSE[ficha.classe] : "Sem classe"}
-          </p>
-        </div>
-        {/* Indicador de status de sincronização */}
-        <div className="flex items-center gap-2 flex-shrink-0" aria-live="polite" aria-atomic="true" title={statusSyncAtual === "salvando" ? "Sincronizando com o servidor..." : statusSyncAtual === "salvo" ? "Salvo no servidor" : statusSyncAtual === "erro" ? "Erro ao sincronizar — salvo localmente" : "Sincronizado"}>
-          {statusSyncAtual === "salvando" && (
-            <span className="flex items-center gap-1.5 text-xs text-amarelo" title="Salvando...">
-              <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" fill="none"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"/></svg>
-              Salvando...
-            </span>
-          )}
-          {statusSyncAtual === "salvo" && (
-            <span className="flex items-center gap-1.5 text-xs text-secondary-foreground" title="Salvo">
-              <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"/></svg>
-              Salvo
-            </span>
-          )}
-          {statusSyncAtual === "erro" && (
-            <span className="flex items-center gap-1.5 text-xs text-sangue" title="Erro ao sincronizar — salvo localmente">
-              <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12"/></svg>
-              Offline
-            </span>
-          )}
-          {statusSyncAtual === "sincronizado" && (
-            <span className="flex items-center gap-1.5 text-xs text-muted" title="Sincronizado">
-              <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-              Sincronizado
-            </span>
-          )}
-        </div>
-      </header>
+      {/* Cabeçalho compacto (B1) — fixo no topo */}
+      {renderCabecalhoCompacto()}
 
-      {/* Cabeçalho/Resumo superior sempre visível — glass panel */}
-      <section className="w-full max-w-4xl mx-auto mb-6" aria-label="Resumo do personagem">
-        <div className="glass-panel rounded-xl p-4 sm:p-6">
-          <div className="grid grid-cols-1 sm:grid-cols-[120px_1fr] gap-4 sm:gap-6 items-start">
+      {/* Resumo simplificado — glass panel */}
+      <section className="w-full max-w-4xl mx-auto mb-4" aria-label="Resumo do personagem">
+        <div className="glass-panel rounded-xl p-3 sm:p-4">
+          <div className="grid grid-cols-1 sm:grid-cols-[100px_1fr] gap-3 sm:gap-4 items-start">
             {/* Retrato — estilo Grimório com anéis */}
             <div className="flex flex-col items-center sm:items-start gap-2">
               <div className="relative w-28 h-28 sm:w-32 sm:h-32 flex-shrink-0">
@@ -3329,53 +3427,6 @@ export default function FichaClient() {
                   />
                 </div>
 
-          {/* Habilidades de Classe — sempre visível (também em edição); deriva de CLASSE_POR_ID */}
-          {ficha.classe && CLASSE_POR_ID[ficha.classe] && (
-            <section aria-label="Habilidades de classe" className="rounded border border-borda bg-superficie/50 p-4 space-y-3">
-              <div className="flex flex-wrap items-center gap-2 border-b border-borda pb-2">
-                <h4 className="font-display text-md font-semibold text-foreground">Habilidades de Classe</h4>
-                <span className="rounded-full border border-secondary/30 bg-secondary/10 px-2 py-0.5 text-xs font-medium text-secondary-foreground">
-                  {CLASSE_POR_ID[ficha.classe].rotulo}
-                </span>
-                {ficha.afinidadeElemental && (
-                  <span
-                    className="rounded-full border border-borda bg-borda/50 px-2 py-0.5 text-xs text-secondary-foreground"
-                    title="Afinidade elemental da classe"
-                  >
-                    Afinidade: {ROTULO_AFINIDADE[ficha.afinidadeElemental]}
-                  </span>
-                )}
-              </div>
-
-              {/* Passiva de classe — sempre ativa, sem custo */}
-              <article className="rounded border border-borda bg-background p-3 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs px-2 py-0.5 rounded bg-accent/20 text-accent-foreground border border-accent/30 font-medium">Passiva</span>
-                  <span className="font-medium text-foreground">{CLASSE_POR_ID[ficha.classe].passiva.nome}</span>
-                </div>
-                <p className="text-xs text-muted">{CLASSE_POR_ID[ficha.classe].passiva.descricao}</p>
-              </article>
-
-              {/* Habilidades ativas — custo em Seiva, desbloqueio por UM */}
-              <ul className="space-y-2">
-                {CLASSE_POR_ID[ficha.classe].habilidades.map((h) => (
-                  <li key={h.nome} className="rounded border border-borda bg-background p-3 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium text-foreground">{h.nome}</span>
-                      <span className="text-xs px-2 py-0.5 rounded bg-seiva/15 text-secondary-foreground border border-seiva/30 whitespace-nowrap">
-                        {h.custoSeiva} Seiva
-                      </span>
-                      <span className="text-xs px-2 py-0.5 rounded bg-borda/60 text-muted whitespace-nowrap" title="Desbloqueada a partir deste UM">
-                        UM {h.umMinimo}+
-                      </span>
-                    </div>
-                    <p className="text-xs text-muted">{h.descricao}</p>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
                 {/* Status barras — sempre visíveis no resumo (leitura rápida, sem controles) */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-borda">
                   {([
@@ -3426,25 +3477,6 @@ export default function FichaClient() {
                     </div>
                   );
                 })()}
-
-                {/* Atributos resumo */}
-                <div className="grid grid-cols-4 gap-2 pt-2 border-t border-borda">
-                  {([
-                    { key: "corpo", label: "Corpo", valor: ficha.atributos.corpo },
-                    { key: "instinto", label: "Instinto", valor: ficha.atributos.instinto },
-                    { key: "saber", label: "Saber", valor: ficha.atributos.saber },
-                    { key: "vontade", label: "Vontade", valor: ficha.atributos.vontade },
-                  ] as const).map(({ key, label, valor }) => (
-                    <div key={key} className="rounded border border-borda bg-background p-2 text-center">
-                      <div className="text-xs text-muted uppercase tracking-wide">{label}</div>
-                      <div className="flex items-center justify-center gap-1 mt-1">
-                        <button onClick={() => aoMudarAtributo(key, -1)} disabled={ficha.atributos[key] <= 0} aria-label={`Reduzir ${label}`} className="rounded border border-borda w-7 h-7 text-sm font-medium text-secondary-foreground hover:bg-secondary/10 disabled:opacity-40">−</button>
-                        <span className="w-7 text-center text-lg font-semibold text-foreground tabular-nums">{valor}</span>
-                        <button onClick={() => aoMudarAtributo(key, 1)} disabled={ficha.atributos[key] >= 5} aria-label={`Aumentar ${label}`} className="rounded border border-borda w-7 h-7 text-sm font-medium text-secondary-foreground hover:bg-secondary/10 disabled:opacity-40">+</button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
               </div>
             </div>
           </div>
@@ -3471,22 +3503,29 @@ export default function FichaClient() {
         );
       })()}
 
-      {/* Navegação por abas — accessible tablist */}
-      <nav className="w-full max-w-4xl mx-auto mb-4" aria-label="Abas da ficha">
+      {/* Navegação por abas — accessible tablist (B2) */}
+      <nav className="relative w-full max-w-4xl mx-auto mb-4" aria-label="Abas da ficha">
+        {/* Scroll hint gradient fade (B2) — fora do tablist, fixo na borda direita */}
+        <div className="sheet-tabs__scroll-hint" aria-hidden="true" />
         <div
           role="tablist"
           className="sheet-tabs__list"
           aria-label="Abas da ficha de personagem"
+          id="sheet-tabs-list"
         >
           {ABAS.map((aba) => (
             <button
               key={aba.id}
               role="tab"
               id={`tab-${aba.id}`}
-              aria-controls={`panel-${aba.id}`}
+              aria-controls={abaAtiva === aba.id ? `panel-${aba.id}` : undefined}
               aria-selected={abaAtiva === aba.id}
               tabIndex={abaAtiva === aba.id ? 0 : -1}
-              onClick={() => setAbaAtiva(aba.id)}
+              onClick={() => {
+                setAbaAtiva(aba.id);
+                // Scroll selected tab into view (B2)
+                requestAnimationFrame(() => rolarAbaParaVisivel(aba.id));
+              }}
               onKeyDown={(e) => {
                 // Keyboard navigation: ArrowLeft/Right, Home, End
                 const tabs = ABAS.map((a) => a.id);
@@ -3506,10 +3545,13 @@ export default function FichaClient() {
                   e.preventDefault();
                 }
                 if (nextIndex !== currentIndex) {
-                  setAbaAtiva(tabs[nextIndex]);
+                  const nextTabId = tabs[nextIndex];
+                  setAbaAtiva(nextTabId);
                   // Focus the next tab
-                  const nextTab = document.getElementById(`tab-${tabs[nextIndex]}`);
+                  const nextTab = document.getElementById(`tab-${nextTabId}`);
                   nextTab?.focus();
+                  // Scroll into view (B2)
+                  requestAnimationFrame(() => rolarAbaParaVisivel(nextTabId));
                 }
               }}
               className="sheet-tabs__tab"
