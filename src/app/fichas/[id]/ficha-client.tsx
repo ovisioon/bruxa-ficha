@@ -3267,10 +3267,10 @@ export default function FichaClient() {
       {/* Resumo simplificado — glass panel */}
       <section className="w-full max-w-4xl mx-auto mb-4" aria-label="Resumo do personagem">
         <div className="glass-panel rounded-xl p-3 sm:p-4">
-          <div className="grid grid-cols-1 sm:grid-cols-[100px_1fr] gap-3 sm:gap-4 items-start">
+          <div className="flex flex-col sm:flex-row items-start gap-6">
             {/* Retrato — estilo Grimório com anéis */}
-            <div className="flex flex-col items-center sm:items-start gap-2">
-              <div className="relative w-28 h-28 sm:w-32 sm:h-32 flex-shrink-0">
+            <div className="flex flex-col items-center gap-2 shrink-0 w-28 sm:w-32">
+              <div className="relative w-full aspect-square">
                 {/* Anel externo — accent */}
                 <span aria-hidden="true" className="absolute -inset-2 rounded-full border border-accent/30" />
                 {/* Moldura-acionador: botão real (Enter/Espaço abrem o seletor de arquivos). */}
@@ -3339,8 +3339,8 @@ export default function FichaClient() {
               </button>
             </div>
 
-              {/* Info principal */}
-              <div className="space-y-3 sm:pt-2">
+            {/* Info principal */}
+            <div className="min-w-0 flex-1 space-y-3">
                 <div className="space-y-3">
                   <CampoInline
                     rotulo="Nome *"
