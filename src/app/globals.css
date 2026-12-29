@@ -1079,6 +1079,93 @@ body {
   white-space: nowrap;
 }
 
+.skill-card__bonus-label--trained {
+  color: var(--primary);
+  border-color: var(--primary);
+  background: color-mix(in oklch, var(--primary), transparent 90%);
+}
+
+.skill-card__bonus-label--veteran {
+  color: var(--amarelo);
+  border-color: var(--amarelo);
+  background: color-mix(in oklch, var(--amarelo), transparent 90%);
+  font-weight: 600;
+}
+
+/* --- Painel de Defesas (topo da ficha) --- */
+.defesas {
+  grid-column: 1 / -1;
+}
+
+.defesa-card {
+  background: var(--superficie);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.875rem 1rem;
+  text-align: center;
+}
+
+.defesa-card__valor {
+  font-size: 2.25rem;
+  font-weight: 700;
+  color: var(--primary);
+  margin-bottom: 0.25rem;
+}
+
+.defesa-card__formula {
+  font-size: 0.75rem;
+  color: var(--muted);
+  margin-bottom: 0.5rem;
+}
+
+.defesa-card__toggle {
+  display: flex;
+  gap: 0.375rem;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 0.5rem;
+}
+
+.defesa-card__btn {
+  font-size: 0.7rem;
+  padding: 0.25rem 0.5rem;
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--foreground);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.defesa-card__btn:hover {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.defesa-card__btnAtiva {
+  font-size: 0.7rem;
+  padding: 0.25rem 0.5rem;
+  background: var(--amarelo);
+  border: 1px solid var(--amarelo);
+  border-radius: var(--radius-sm);
+  color: var(--primary-foreground);
+  font-weight: 600;
+}
+
+.defesa-card__status {
+  font-size: 0.7rem;
+  color: var(--sangue);
+  margin-top: 0.25rem;
+}
+
+.defesa-card__regra {
+  font-size: 0.65rem;
+  color: var(--muted);
+  margin-top: 0.375rem;
+  display: inline-block;
+}
+
+
 /* Ritual card — compact for fast access */
 .ritual-card {
   display: flex;

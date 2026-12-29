@@ -87,7 +87,7 @@ export type Equipamento = {
   custoUM?: number;
   /** Bônus de defesa (apenas para proteções). Não se soma com outras proteções. */
   bonusDefesa?: number;
-  /** Qualidade do item (para itens fabricados: improvisado, reforcado, superior). */
+  /** Qualidade do item (para itens fabricados: improvisado, reforçado, superior). */
   qualidade?: "improvisado" | "reforcado" | "superior";
   /** Usos restantes (para consumíveis/kit de primeiros socorros). */
   usos?: number;
@@ -119,6 +119,12 @@ export type VinculoNatural = {
 
 /** Afinidade elemental (terra/água/fogo/ar) — apenas para classes elementais. */
 export type { AfinidadeElemental } from "./classes";
+
+/**
+ * Defesas (Passiva, Ativa, Resistência Sobrenatural) são DERIVADAS — nunca
+ * persistidas na ficha. Calculadas por `calcularDefesas()` em `defesas.ts`
+ * a partir de atributos, perícias e inventário (mesma filosofia de status.ts).
+ */
 
 /** Ficha completa — estado único para toda a aplicação. */
 export type Ficha = {

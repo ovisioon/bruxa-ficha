@@ -159,16 +159,47 @@ export function createFirestoreFichasRepository(): FichasRepository {
       }
     },
 
-    /** Salva o agregado completo (merge: preserva campos não enviados). */
+/** Remove valores undefined e null antes de salvar — o toFirestore rejeita undefined. */
     async salvar(ficha: Ficha): Promise<void> {
       assertConfigured("salvar");
       try {
         const db = getFirestore();
         const docRef = fichaDoc(db, ficha.usuarioId, ficha.id).withConverter(fichaConverter);
 
+        // Destructuring explícito — apenas campos conhecidos do tipo Ficha.
+        // Isso evita que undefined de componentes internos (useState, etc.) sejam
+        // espalhados para o Firestore via toFirestore().
+        const {
+          id, usuarioId, nome, lt, atributos, statusAtuais, cansaco, provisoes,
+          pericias, equipamentos, sobrevivencia, condicoes, rituais, investigacao,
+          sinaisMata, alquimia, sucata, criadaEm, atualizadaEm,
+          classe, afinidadeElemental, retrato, vinculoNatural,
+        } = ficha;
+
         const dadosParaSalvar: Ficha = {
-          ...ficha,
+          id,
+          usuarioId,
+          nome,
+          lt,
+          atributos,
+          statusAtuais,
+          cansaco,
+          provisoes,
+          pericias,
+          equipamentos,
+          sobrevivencia,
+          condicoes,
+          rituais,
+          investigacao,
+          sinaisMata,
+          alquimia,
+          sucata,
+          criadaEm,
           atualizadaEm: new Date().toISOString(),
+          classe,
+          afinidadeElemental,
+          retrato,
+          vinculoNatural,
         };
 
         // setDoc com merge=true atualiza apenas os campos fornecidos

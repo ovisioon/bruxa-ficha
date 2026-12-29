@@ -110,7 +110,9 @@ export default function AbaPericias({
                   >
                     +
                   </button>
-                  <span className="skill-card__bonus-label">{ROTULO_BONUS[p.bonus]}</span>
+                  <span className={`skill-card__bonus-label ${p.bonus === 1 ? 'skill-card__bonus-label--trained' : ''} ${p.bonus === 2 ? 'skill-card__bonus-label--veteran' : ''}`}>
+                    {ROTULO_BONUS[p.bonus]}
+                  </span>
                 </div>
               </div>
             </li>

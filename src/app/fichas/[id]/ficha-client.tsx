@@ -9,6 +9,20 @@ import {
   limitarBonus,
 } from "@/domain/pericias";
 import {
+  calcularDefesas,
+  rotuloCalculoDefesaPassiva,
+  rotuloCalculoResistenciaSobrenatural,
+  avisosCondicaoDefesa,
+  condicoesQueBloqueiamReacao,
+  DESCRICAO_MODO_DEFESA,
+  ROTULO_MODO_DEFESA,
+  ModoDefesaAtiva,
+  REGRA_DEFESA_PASSIVA,
+  REGRA_DEFESA_ATIVA,
+  REGRA_RESISTENCIA_SOBRENATURAL,
+  BONUS_DEFESA_ATIVA,
+} from "@/domain/defesas";
+import {
   CATEGORIAS,
   CATEGORIAS_DO_CATALOGO,
   PENALIDADE_SOBRECARGA,
@@ -220,6 +234,8 @@ export default function FichaClient() {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [abaAtiva, setAbaAtiva] = useState<AbaId>("personagem");
+  /** Modo de defesa ativa atual — Aparar, Bloquear ou Esquivar (gasta reação). Estado LOCAL da cena. */
+  const [modoDefesaAtiva, setModoDefesaAtiva] = useState<ModoDefesaAtiva>("nenhum");
   // Status de sincronização da ficha atual (do useFichas)
   const statusSyncAtual: StatusSincronizacao = fichaId ? getStatusSync(fichaId) : "sincronizado";
 
@@ -364,6 +380,19 @@ export default function FichaClient() {
     seiva: 3 + (ficha?.atributos.saber ?? 0) + (ficha?.atributos.vontade ?? 0),
     sanidade: 8 * (ficha?.atributos.vontade ?? 0),
   };
+
+  // Recalcula defesas a partir de atributos, perícias e inventário
+  const defesas = calcularDefesas(
+    ficha?.atributos ?? { corpo: 0, instinto: 0, saber: 0, vontade: 0 },
+    ficha?.pericias ?? [],
+    ficha?.equipamentos ?? [],
+  );
+
+  // Avisos de condições que afetam a defesa (reação indisponível, etc.)
+  const avisosDefesa = avisosCondicaoDefesa(ficha?.condicoes ?? []);
+
+  // Ver se a reação está bloqueada por condição (ex.: Atordoado)
+  const reacaoBloqueada = condicoesQueBloqueiamReacao(ficha?.condicoes ?? []);
 
   const statusAtuais = ficha?.statusAtuais ?? { vitalidade: 0, seiva: 0, sanidade: 0 };
 
@@ -2039,6 +2068,77 @@ export default function FichaClient() {
                     );
                   })}
                 </div>
+
+                {/* Defesas — cálculo automático, topo da ficha */}
+                <div className="defesas grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-borda">
+                  {/* Defesa Passiva */}
+                  <div key="passiva" className="defesa-card">
+                    <div className="defesa-card__valor">{defesas.passiva}</div>
+                    <div className="defesa-card__formula">{rotuloCalculoDefesaPassiva(ficha?.atributos ?? { corpo: 0, instinto: 0, saber: 0, vontade: 0 }, ficha?.pericias ?? [], ficha?.equipamentos ?? [])}</div>
+                    <div className="defesa-card__tooltips">
+                      <span className="defesa-card__regra" title={REGRA_DEFESA_PASSIVA}>
+                        Sempre ativa — não gasta ação nem reação
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Defesa Ativa — consome a reação (1/rodada), estado local da cena */}
+                  <div key="ativa" className="defesa-card">
+                    <div className="defesa-card__valor" aria-label={`Defesa Ativa: ${defesas.ativa}`}>
+                      {defesas.ativa}
+                    </div>
+                    <div className="defesa-card__formula">Passiva + {BONUS_DEFESA_ATIVA} (usa a reação)</div>
+                    <div className="defesa-card__toggle" role="group" aria-label="Modo de defesa ativa">
+                      {(["aparar", "bloquear", "esquivar"] as const).map((modo) => (
+                        <button
+                          key={modo}
+                          type="button"
+                          onClick={() => setModoDefesaAtiva((atual) => (atual === modo ? "nenhum" : modo))}
+                          className={modoDefesaAtiva === modo ? "defesa-card__btnAtiva" : "defesa-card__btn"}
+                          title={DESCRICAO_MODO_DEFESA[modo]}
+                          aria-pressed={modoDefesaAtiva === modo}
+                          disabled={reacaoBloqueada}
+                        >
+                          {ROTULO_MODO_DEFESA[modo]}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="defesa-card__status">
+                      {reacaoBloqueada
+                        ? "Reação indisponível (Atordoado)"
+                        : modoDefesaAtiva === "nenhum"
+                          ? "Nenhuma reação declarada"
+                          : `${ROTULO_MODO_DEFESA[modoDefesaAtiva]} declarado — reação gasta`}
+                    </div>
+                    <div className="defesa-card__tooltips">
+                      <span className="defesa-card__regra" title={REGRA_DEFESA_ATIVA}>
+                        Declarada antes de saber se o ataque acerta
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Resistência Sobrenatural */}
+                  <div key="resistencia" className="defesa-card">
+                    <div className="defesa-card__valor">{defesas.resistenciaSobrenatural}</div>
+                    <div className="defesa-card__formula">{rotuloCalculoResistenciaSobrenatural(ficha?.atributos ?? { corpo: 0, instinto: 0, saber: 0, vontade: 0 }, ficha?.pericias ?? [])}</div>
+                    <div className="defesa-card__tooltips">
+                      <span className="defesa-card__regra" title={REGRA_RESISTENCIA_SOBRENATURAL}>
+                        Contra efeitos mentais, possessões e maldições
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Avisos de condições que interferem na defesa (Atordoado/Caído/Preso) */}
+                {avisosDefesa.length > 0 && (
+                  <div className="mt-2 space-y-1" role="status">
+                    {avisosDefesa.map((aviso) => (
+                      <div key={aviso} className="rounded border border-amarelo/50 bg-amarelo/10 px-3 py-1.5 text-xs text-foreground">
+                        ⚠️ {aviso}
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 {/* Avisos de status zero (consequências graves) */}
                 {(() => {
