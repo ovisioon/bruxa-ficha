@@ -18,6 +18,24 @@ import {
   Timestamp,
 } from "firebase/firestore";
 
+/** Remove chaves com undefined em níveis recursivos — evita FirestoreError: Unsupported field value: undefined */
+function removerUndefined<T>(obj: T): T {
+  if (obj === null || obj === undefined) return obj;
+  if (Array.isArray(obj)) {
+    return obj.map((item) => removerUndefined(item)) as unknown as T;
+  }
+  if (typeof obj === "object") {
+    const result: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(obj)) {
+      if (value !== undefined) {
+        result[key] = removerUndefined(value);
+      }
+    }
+    return result as unknown as T;
+  }
+  return obj;
+}
+
 import type { Ficha, Pericia } from "@/domain/ficha";
 import { migrarClasseLegada } from "@/domain/ficha";
 import { garantirPericiasOficiais } from "@/domain/pericias";
@@ -35,8 +53,10 @@ export const fichaConverter: FirestoreDataConverter<Ficha> = {
    */
   toFirestore(ficha: Ficha): DocumentData {
     const { id: _id, ...data } = ficha;
+    // Sanitiza undefined em todos os níveis antes de gravar
+    const sanitizada = removerUndefined(data);
     return {
-      ...data,
+      ...sanitizada,
       // Firestore prefere Timestamp para datas; mantemos string ISO no domínio
       // mas gravamos como Timestamp para queries de ordenação nativas.
       criadaEm: Timestamp.fromDate(new Date(ficha.criadaEm)),

@@ -198,8 +198,8 @@ export function createFirestoreFichasRepository(): FichasRepository {
           atualizadaEm: new Date().toISOString(),
           classe,
           afinidadeElemental,
-          retrato,
-          vinculoNatural,
+          retrato: retrato ?? null,
+          vinculoNatural: vinculoNatural ?? null,
         };
 
         // setDoc com merge=true atualiza apenas os campos fornecidos
@@ -222,3 +222,4 @@ export function createFirestoreFichasRepository(): FichasRepository {
     },
   };
 }
+
